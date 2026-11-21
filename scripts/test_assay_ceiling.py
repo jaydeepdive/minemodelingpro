@@ -218,5 +218,61 @@ check("high grade that is NOT detached from its rock is not a numbering",
 check("Brucejack's 41,582 g/t survives beside a numbering's own range",
       S.fix_values("Au", [41582.0] + [1.3] * 40)[0][0] == 41582.0)
 
+# ------------------------------ the cap must not depend on how much you assayed
+# Jordan: "We have countless 100+ g/t intervals and numerous 1,000+ at langis.
+# What are you capping it at." The answer was: whatever the 99.5th percentile of
+# every assay in the file happens to be — which is a statement about how much
+# BARREN rock was assayed, not about the ore. Load the same orebody's full
+# one-metre assay file instead of its reported intercepts and the cap collapses
+# from 12,167 g/t to 270, deleting 80% of the silver. A complete database was
+# penalised for being complete.
+import numpy as _np                                              # noqa: E402
+
+_rng2 = _np.random.default_rng(7)
+_HI = _np.array([12386, 10878, 5200, 3439, 2800, 2100, 1500, 1200, 1087, 900,
+                 760, 640, 563, 420, 330, 280, 210, 170, 143, 120, 95, 80, 66,
+                 53, 44, 31, 22, 15, 9, 4.4], float)
+
+
+def _with_barren(mult):
+    b = _rng2.lognormal(_np.log(0.8), 1.1, mult * len(_HI)) if mult else _np.zeros(0)
+    return _np.concatenate([_HI, b])
+
+
+def _lost(g, cap):
+    return 1.0 - _np.minimum(g, cap).sum() / g.sum()
+
+
+_caps, _losses = [], []
+for _m in (0, 10, 100, 1000):
+    _g = _with_barren(_m)
+    _c, _n = S.cap_grade("Ag", _g, "g/t", pct=99.5, cutoff=15.0)
+    _caps.append(_c); _losses.append(_lost(_g, _c))
+
+check("the cap barely moves as the database grows a thousandfold",
+      max(_caps) / min(_caps) < 1.5,
+      "caps: " + ", ".join("%.0f" % c for c in _caps))
+check("and it never deletes more than a few per cent of the metal",
+      max(_losses) < 0.05, "lost: " + ", ".join("%.1f%%" % (100 * x) for x in _losses))
+
+# the rule it replaced, pinned, so the defect cannot come back unnoticed
+_pcaps = [float(_np.percentile(_with_barren(m)[_with_barren(m) > 0], 99.5))
+          for m in (0, 100)]
+check("the all-assays percentile DID collapse on a complete file",
+      _pcaps[0] / _pcaps[1] > 10,
+      "%.0f -> %.0f" % (_pcaps[0], _pcaps[1]))
+check("which is the defect cap_grade exists to remove",
+      _caps[2] > _pcaps[1] * 5, "%.0f vs %.0f" % (_caps[2], _pcaps[1]))
+
+# where the database IS mostly ore, the two agree — which is why the
+# report-built corpus could never have shown this
+_ore_only = _with_barren(0)
+check("on a reported-intercepts database the two rules agree",
+      abs(S.cap_grade("Ag", _ore_only, "g/t", 99.5, 15.0)[0]
+          / float(_np.percentile(_ore_only, 99.5)) - 1) < 0.05)
+
+check("too few mineralised samples falls back rather than inventing a statistic",
+      S.cap_grade("Au", [0.1] * 60 + [9.0, 11.0], "g/t", 99.5, 5.0)[1] is None)
+
 print("\n%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

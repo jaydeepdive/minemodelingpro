@@ -108,7 +108,7 @@ _VIEWER_TMPL = os.path.join(_HERE, "model3d_viewer.html")
 #      isosurfaced, instead of triangulated: it uses the holes that cut nothing
 #      as evidence of where the body is not, and a shape that folds costs no
 #      more than a flat one. Halves the bodies that got no shape at all.
-MODEL_VERSION = 29
+MODEL_VERSION = 30
 # the most domain cells to send to a browser; beyond this the envelope is drawn
 # on a coarser lattice, which is a picture of the same shape
 BODY_MAX_CELLS = 120_000
@@ -2162,11 +2162,28 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
                                         "surface material were excluded from the "
                                         "in-situ estimate; they are still drawn")})
             tcp = float(PS.get("top_cut_pct") or 99.5)
-            top = float(PS.get("top_cut") or (float(np.percentile(g[g > 0], tcp))
-                                              if (g > 0).sum() > 20 else float(g.max())))
+            # The percentile is taken over the MINERALISED samples, not over every
+            # assay in the file — see sanity.cap_grade. MMP_TOPCUT=all restores
+            # the old population so the two stay measurable against each other.
+            _capnote = None
+            if PS.get("top_cut") is not None:
+                top = float(PS["top_cut"])
+            elif (g > 0).sum() > 20:
+                if (os.environ.get("MMP_TOPCUT") or "").lower() == "all":
+                    top = float(np.percentile(g[g > 0], tcp))
+                else:
+                    top, _capnote = SANITY.cap_grade(
+                        el, g, unit, pct=tcp,
+                        cutoff=PS.get("mining_cutoff") or el_out.get("default_cutoff"))
+                    top = float(top if top else np.percentile(g[g > 0], tcp))
+            else:
+                top = float(g.max())
             top, _capwhy = SANITY.top_cut_floor(g[g > 0], top)
             if _capwhy:
                 integrity.append({"level": "repaired", "element": el, "message": _capwhy})
+            if _capnote:
+                integrity.append({"level": "check", "element": el,
+                                  "message": el + ": " + _capnote})
             # WHAT THE CAP TAKES AWAY, said out loud.
             #
             # Capping every composite at the 99.5th percentile is standard and

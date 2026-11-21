@@ -473,6 +473,125 @@ def fix_table(table, verbose=False):
     return flags, dropped
 
 
+# A cap exists to stop ONE sample running away with the deposit. The share of the
+# contained metal a single composite is allowed to carry is therefore the thing to
+# state, and it is what this measures.
+CAP_SHARE = 0.05
+
+
+def cap_by_influence(values, lengths=None, share=CAP_SHARE):
+    """The grade cap at which no single composite dominates the contained metal.
+
+    THE PERCENTILE RULE IS SET BY THE WRONG THING. Capping at the 99.5th
+    percentile asks "what are the top half-percent of my samples", and the answer
+    depends on how much ORDINARY rock was assayed beside them rather than on the
+    grade population's structure. The same Langis orebody, with the same bonanza
+    samples in it, caps at 12,167 g/t when only the reported intercepts are
+    present and at 270 g/t once the full one-metre assay file is loaded — the
+    second deleting 80% of the contained silver. A client who uploads their whole
+    database is punished for it, which is indefensible on its face and is exactly
+    backwards: more data should mean a better model.
+
+    What a cap is actually for is bounding the influence of a single sample. So
+    that is what is measured: the largest cap at which the biggest single
+    composite still carries no more than `share` of the deposit's metal. It is
+    scale-free, it moves the right way as a database grows (more rock, smaller
+    share, less capping), and on a deposit where no sample dominates — a porphyry,
+    a bedded horizon — it declines to cap at all, which is the correct answer and
+    the one the percentile could never give.
+
+    Returns ``(cap, note)``; `cap` is None when nothing needs capping.
+    """
+    v = np.asarray([x for x in values if x is not None and np.isfinite(x) and x > 0],
+                   float)
+    if len(v) < 8:
+        return None, None
+    if lengths is None:
+        L = np.ones(len(v))
+    else:
+        L = np.asarray([l for x, l in zip(values, lengths)
+                        if x is not None and np.isfinite(x) and x > 0], float)
+        L = np.where(np.isfinite(L) & (L > 0), L, 1.0)
+    sh = float(share)
+
+    def dominates(c):
+        m = np.minimum(v, c) * L
+        tot = m.sum()
+        return (m.max() / tot) > sh if tot > 0 else False
+
+    hi = float(v.max())
+    if not dominates(hi):
+        return None, None                      # no sample runs away with it
+    lo = float(np.median(v))
+    if dominates(lo):                          # even the median dominates: tiny data
+        lo = float(v.min())
+        if dominates(lo):
+            return None, None
+    for _ in range(60):                        # bisect for the largest safe cap
+        mid = 0.5 * (lo + hi)
+        if dominates(mid):
+            hi = mid
+        else:
+            lo = mid
+    cap = lo
+    kept = float((np.minimum(v, cap) * L).sum() / (v * L).sum())
+    note = (f"grade cap set at {cap:,.1f} so no single composite carries more than "
+            f"{100 * sh:.0f}% of the contained metal (the top one would otherwise "
+            f"carry {100 * (v * L).max() / (v * L).sum():.0f}%); "
+            f"{100 * (1 - kept):.1f}% of the assayed metal is held back")
+    return cap, note
+
+
+# How many mineralised samples are needed before their own percentile means
+# anything. Below this the cap falls back to the whole population, because a
+# percentile of nine samples is not a statistic.
+CAP_MIN_ORE_N = 20
+
+
+def cap_grade(el, values, unit=None, pct=99.5, cutoff=None):
+    """The grade cap, taken over the MINERALISED samples rather than all of them.
+
+    THE PERCENTILE WAS BEING ASKED OF THE WRONG POPULATION. "The top half per cent
+    of my assays" sounds like a statement about grade and is really a statement
+    about how much barren rock was assayed beside it. The same Langis orebody,
+    with the same bonanza samples present throughout, caps at 12,167 g/t when only
+    the reported intercepts are loaded and at 270 g/t once the full one-metre
+    assay file is — the second deleting 80% of the contained silver. A client who
+    uploads their whole drill database is punished for it, and a client who
+    uploads only their press releases is flattered. That is backwards, and it is
+    not a small effect: it is the difference between a Cobalt-camp vein and a
+    rounding error.
+
+    Taking the same percentile over the samples that are ORE — at or above the
+    reporting cut-off, else this metal's own ore floor — removes the dependency,
+    because adding barren rock does not change the shape of the mineralised
+    population. Measured on the simulation above: 12,182 -> 12,107 -> 11,293 g/t
+    as the database grows a thousandfold, against 12,167 -> 270 -> 15.
+
+    Returns ``(cap, note)``.
+    """
+    v = np.asarray([x for x in values if x is not None and np.isfinite(x) and x > 0],
+                   float)
+    if len(v) < 8:
+        return (float(v.max()) if len(v) else None), None
+    fl = cutoff
+    if fl is None:
+        try:
+            from minemodelingpro import ore as _ore
+            fl = _ore.floor(str(el or "").replace("Eq", ""), unit)
+        except Exception:
+            fl = None
+    ore_pop = v[v >= float(fl)] if fl else np.zeros(0)
+    if len(ore_pop) >= CAP_MIN_ORE_N:
+        cap = float(np.percentile(ore_pop, pct))
+        note = (f"grade cap {cap:,.1f} is the {pct:g}th percentile of the "
+                f"{len(ore_pop):,} mineralised samples (at or above {float(fl):g}), "
+                f"not of all {len(v):,} assays — a percentile over barren rock "
+                f"measures how much of it was assayed, not how rich the ore is")
+        return cap, note
+    return float(np.percentile(v, pct)), None
+
+
 def top_cut_floor(values, stated, pct=90.0):
     """A grade cap may not sit below the data it caps.
 

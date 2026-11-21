@@ -3602,6 +3602,64 @@ is checked against the closed form for a cone, pi r^2 h / 3, to within 15%. The
 first implementation passed every behavioural test and failed that one, because it
 computed the shell only where blocks existed. MODEL_VERSION 29.
 
+## The grade cap was measuring the wrong thing (2026-11-21)
+
+Jordan: "We have countless 100+ g/t intervals and numerous 1,000+ at langis. What
+are you capping it at. Your commentary suggests to me that we are nowhere near
+accurate because of excessive capping on all the assays here."
+
+He was right, and the fault is worse than "the default is too tight". The cap was
+the **99.5th percentile of every assay in the file**. That sounds like a statement
+about grade and is really a statement about **how much barren rock was assayed
+beside it**. The same orebody, with the same bonanza samples present throughout:
+
+      database                            p99.5 cap   metal lost
+      reported intercepts only (public)     12,167       0.5%
+      + 10x as much ordinary rock            7,216      19.2%
+      + 100x (a full 1 m assay file)           270      80.5%
+      + 1000x                                   15      51.6%
+
+**A client who uploads their whole drill database is punished for it; one who
+uploads only their press releases is flattered.** Langis Studio is 602 holes and
+144,817 one-metre assay intervals — the third row — against the public Langis page
+built from 10 news releases, which is the first. That is the entire explanation for
+"nowhere near accurate".
+
+`sanity.cap_grade` takes the SAME percentile over the samples that are **ore** —
+at or above the reporting cut-off, else the metal's own `ore.floor` — because
+adding barren rock does not change the shape of the mineralised population:
+
+      ore-population cap   12,182 -> 12,107 -> 11,293     metal lost 0.4% - 1.2%
+      all-assays cap       12,167 ->    270 ->     15     metal lost 0.5% - 80%
+
+Falls back to the old population below `CAP_MIN_ORE_N` (20) mineralised samples,
+because a percentile of nine samples is not a statistic. `MMP_TOPCUT=all` restores
+the old rule.
+
+### Why the corpus could not have caught this, and did not
+
+Scored on the comparable projects: **8 of 9 paired results are identical**, the
+ninth differs by 0.08%. That is not a weak result, it is the expected one — a
+report publishes significant intercepts, so every report-built project IS a
+mostly-ore database and the two rules see the same population. **The defect only
+exists on a complete assay file, and there are none in the corpus.** This is the
+ship-on-mechanism case in its purest form: no measurable harm where it can be
+measured, and a proven, severe, one-directional fault where it cannot.
+
+Six checks in `test_assay_ceiling.py` pin it, including the old rule's collapse,
+so the defect cannot return unnoticed. 55 checks total. MODEL_VERSION 30.
+
+### Also tried: capping by a sample's share of contained metal
+
+`sanity.cap_by_influence` picks the cap at which no single composite carries more
+than `CAP_SHARE` of the deposit's metal. It is principled — that IS what a cap is
+for — and it moves the right way as a database grows. It is kept and not used,
+because on a small database the arithmetic is brutal: with thirty samples, a 5%
+share means no sample may exceed 1.5x the mean, which capped the public Langis at
+265 g/t and removed 88% of its silver. A fixed share is the wrong shape for small
+n, and making it scale with n reintroduces exactly the dependency on sample count
+that this whole section is about removing.
+
 ## Reasonable backlog / ideas
 
 - Downhole surveys: supported end to end (drill_tables reads survey tables — hole/depth/azimuth/dip, plausibility-filtered; model3d desurveys by minimum curvature; the viewer draws curved paths). As of 2026-09-19 none of the 201 archived reports publish real survey tables, so holes are straight on collar az/dip until a report or feed supplies them.
