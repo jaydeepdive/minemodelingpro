@@ -130,6 +130,47 @@ def stopes(ijk, grade, block, cutoff, min_m3=MIN_STOPE_M3,
     return remap[per].astype(np.int32), out
 
 
+def _cone_dilate(D, bx, by, t, passes=2):
+    """Max-plus dilation of `D` by a cone of slope `t`, in O(cells).
+
+    The obvious way to do this is `grey_dilation` with a cone footprint, and it is
+    what the first version did — but the footprint is the pit's own radius, so the
+    cost is cells x footprint and it grows with the square of depth over block
+    size: 8 seconds on a 300x200x80 lattice at 5 m blocks, and far worse on a deep
+    pit. A cone is a distance, so it propagates instead: two raster passes, and
+    within each row the one-dimensional max-plus scan is exact because
+    max over k<=j of (P[k] - s(j-k)) is a running maximum of P[k] + s*k.
+
+    Chamfer 3x3 steps overestimate a diagonal slightly; the cone-volume check in
+    the tests holds it to the closed form."""
+    P = np.array(D, float, copy=True)
+    ni, nj = P.shape
+    jx = np.arange(nj) * (t * by)
+    hyp = float(np.hypot(bx, by)) * t
+    dx, dy = bx * t, by * t
+
+    def scan_row(row):
+        f = np.maximum.accumulate(row + jx) - jx
+        rj = jx[::-1]
+        b = np.maximum.accumulate((row + rj)[::-1])[::-1] - rj
+        return np.maximum(f, b)
+
+    def from_neighbour(cur, nb):
+        out = np.maximum(cur, nb - dx)
+        out[1:] = np.maximum(out[1:], nb[:-1] - hyp)
+        out[:-1] = np.maximum(out[:-1], nb[1:] - hyp)
+        return out
+
+    for _ in range(max(1, passes)):
+        for i in range(ni):
+            if i:
+                P[i] = from_neighbour(P[i], P[i - 1])
+            P[i] = scan_row(P[i])
+        for i in range(ni - 2, -1, -1):
+            P[i] = scan_row(from_neighbour(P[i], P[i + 1]))
+    return P
+
+
 def pit_shell(ijk, grade, block, origin, cutoff, surface_z,
               slope_deg=PIT_SLOPE_DEG):
     """The smallest pit at this wall angle that contains the ore above `cutoff`.
@@ -202,13 +243,8 @@ def pit_shell(ijk, grade, block, origin, cutoff, surface_z,
     # that changes the answer least
     Zp = np.pad(Z, ((ri, ri), (rj, rj)), mode="edge")
 
-    a = np.arange(-ri, ri + 1) * bx
-    b = np.arange(-rj, rj + 1) * by
-    cone = -np.hypot(a[:, None], b[None, :]) * t          # additive offsets
-    P = ndimage.grey_dilation(np.where(np.isfinite(D), D, -1e9),
-                              footprint=np.ones_like(cone, bool),
-                              structure=cone, mode="constant", cval=-1e9)
-    P = np.where(P > 0, P, 0.0)                            # no pit where no ore
+    P = _cone_dilate(D, bx, by, t)
+    P = np.where(np.isfinite(P) & (P > 0), P, 0.0)         # no pit where no ore
     inside = np.isfinite(depth) & (depth > 0) & (depth <= P[I + ri, J + rj])
 
     cell_area = bx * by

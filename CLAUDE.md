@@ -3692,10 +3692,18 @@ project with a few thousand blocks can be fatal on a client database, and the
 modeller gives no error when it dies. Measure new per-block work at client scale
 before shipping it, not on the gallery.
 
-*Still outstanding:* `pit_shell` is slow rather than fatal — `grey_dilation` with a
-cone footprint is O(cells x footprint), 8 s on a 300x200x80 lattice at 5 m blocks
-and worse as pit depth over block size grows. It is inside a `try` so it cannot
-kill a build, but it should be an iterative small-kernel propagation. MODEL_VERSION 31.
+**And the pit was the same mistake in time rather than memory.** `grey_dilation`
+with a cone footprint is O(cells x footprint), and the footprint IS the pit's
+radius, so the cost grew with the square of depth over block size. A cone is a
+distance, so it propagates instead: `_cone_dilate` does two raster passes, and
+the one-dimensional scan inside each row is exact because the running maximum of
+`P[k] + s*k` is the max-plus dilation along that row. O(cells), whatever the
+depth:
+
+      300x200x 80, 5 m block, 400 m pit     8.1 s  ->  0.04 s
+      600x300x150, 5 m block, 600 m pit     (unusable)  ->  0.08 s
+
+The cone-volume check against pi r^2 h / 3 still holds it honest. MODEL_VERSION 31.
 
 ## Reasonable backlog / ideas
 
