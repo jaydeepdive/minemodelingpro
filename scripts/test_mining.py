@@ -114,5 +114,37 @@ _, none = MN.pit_shell(ijk7, g7, BLK, origin=(0.0, 0.0, -52.5), cutoff=99.0,
                        surface_z=Z, slope_deg=45.0)
 check("no ore above the cut-off means no pit", not none, str(none))
 
+# ------------------------------------- it must not eat the modeller alive
+# The first version of stopes() allocated six dense arrays over the whole block
+# lattice: 540 MB at 600x300x200, on top of a build already peaking near 880 MB,
+# on a 1,048 MB modeler. The kernel kills that with no message, and from the
+# project page a killed build is indistinguishable from "the model will not
+# load". Every Langis rebuild since v29 died this way.
+import resource as _res                                          # noqa: E402
+
+def _rss():
+    return _res.getrusage(_res.RUSAGE_SELF).ru_maxrss / 1024.0
+
+_rng = np.random.default_rng(2)
+_ni, _nj, _nk = 400, 200, 150                      # 12,000,000 cells
+_n = 28000
+_ijk = np.column_stack([_rng.integers(0, _ni, _n), _rng.integers(0, _nj, _n),
+                        _rng.integers(0, _nk, _n)])
+_g = _rng.lognormal(1.5, 1.2, _n)
+_before = _rss()
+_lab, _st = MN.stopes(_ijk, _g, BLK, cutoff=15.0)
+_added = _rss() - _before
+check("a 12 million cell lattice does not balloon the modeller",
+      _added < 220, "added %.0f MB" % _added)
+check("and it still returns one label per block", len(_lab) == _n, str(len(_lab)))
+
+# above the ceiling it declines rather than being killed
+_huge = np.array([[0, 0, 0], [4000, 4000, 4000]], np.int64)
+_lab2, _st2 = MN.stopes(_huge, np.array([50.0, 50.0]), BLK, cutoff=1.0)
+check("a lattice too large to label is declined, not attempted",
+      _st2 == [] and len(_lab2) == 2, str(_st2))
+check("the ceiling is stated rather than hidden",
+      MN.LATTICE_MAX_CELLS >= 10_000_000, str(MN.LATTICE_MAX_CELLS))
+
 print("\n%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

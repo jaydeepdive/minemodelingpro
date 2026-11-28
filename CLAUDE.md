@@ -3660,6 +3660,43 @@ share means no sample may exceed 1.5x the mean, which capped the public Langis a
 n, and making it scale with n reintroduces exactly the dependency on sample count
 that this whole section is about removing.
 
+## The stope code was killing the modeller (2026-11-28)
+
+Jordan: "the model isnt loading." It had not loaded since v29 deployed, and the
+cause was the stope work shipped in that version.
+
+`stopes()` allocated **six dense arrays over the whole block lattice** — `ore`,
+`gg`, `present`, `body`, `lab`, `out_lab`. At Langis's size that is 540 MB:
+
+      lattice 200x120x 80 =  1,920,000 cells   +49 MB
+      lattice 400x200x150 = 12,000,000 cells  +126 MB
+      lattice 600x300x200 = 36,000,000 cells  +315 MB   (540 MB of arrays)
+
+A client build already peaks near 880 MB on a **1,048 MB** modeler, so that is an
+out-of-memory kill. The kernel stops the process without a message, the job dies,
+and from the project page a killed build is indistinguishable from a model that
+will not load. **It would have died on every rebuild since the version bump.**
+
+Only the three arrays connected-component labelling genuinely needs are dense
+now; the label, the extent, the dilution and the grades are all computed on the
+**sparse block list** with `bincount` and `minimum.at`/`maximum.at`, which is the
+same lesson as `_read_holes` and the data endpoint: *never build a dense
+structure the size of the property when the blocks are a sparse list.*
+`LATTICE_MAX_CELLS` (40 M) declines outright rather than being killed. Identical
+output on Huajoto — 17 stopes, 6,248,812 t, dilution 0.0045 — at 840 MB peak for
+the whole build. Four more checks in `test_mining.py` (23), including that a
+12 M-cell lattice adds under 220 MB and that an over-size lattice is declined.
+
+**The general rule, now paid for twice:** a feature that is cheap on a report-built
+project with a few thousand blocks can be fatal on a client database, and the
+modeller gives no error when it dies. Measure new per-block work at client scale
+before shipping it, not on the gallery.
+
+*Still outstanding:* `pit_shell` is slow rather than fatal — `grey_dilation` with a
+cone footprint is O(cells x footprint), 8 s on a 300x200x80 lattice at 5 m blocks
+and worse as pit depth over block size grows. It is inside a `try` so it cannot
+kill a build, but it should be an iterative small-kernel propagation. MODEL_VERSION 31.
+
 ## Reasonable backlog / ideas
 
 - Downhole surveys: supported end to end (drill_tables reads survey tables — hole/depth/azimuth/dip, plausibility-filtered; model3d desurveys by minimum curvature; the viewer draws curved paths). As of 2026-09-19 none of the 201 archived reports publish real survey tables, so holes are straight on collar az/dip until a report or feed supplies them.

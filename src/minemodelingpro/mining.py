@@ -44,13 +44,23 @@ def _grid(ijk, shape=None):
     return shape
 
 
+# A dense lattice over a whole property is the thing that kills the modeller.
+# 600 x 300 x 200 cells is 36 million, and the first version of this allocated six
+# dense arrays over it — 540 MB on a box with 1,048 MB, on top of a build already
+# peaking near 880 MB. The kernel stops it without a message, which from the
+# project page is indistinguishable from "the model will not load". Only the three
+# arrays connected-component labelling genuinely needs are dense now; everything
+# else is computed on the sparse block list.
+LATTICE_MAX_CELLS = 40_000_000
+
+
 def stopes(ijk, grade, block, cutoff, min_m3=MIN_STOPE_M3,
            min_span_m=MIN_STOPE_SPAN_M, dilute=True):
     """Contiguous volumes of ore big enough to be mined, with their own dilution.
 
     Returns ``(label_per_block, stats)``. ``label_per_block`` is 0 where the block
     is in no stope and 1..n for the stope it belongs to; ``stats`` carries, per
-    stope, the ore and diluted tonnage-relevant block counts and the mean grade.
+    stope, its block counts, volume, dilution and mean grade.
 
     `dilute` fills holes: a below-cut-off block completely enclosed by one stope is
     mined whether anyone wants it or not, so it is carried, and it is what makes
@@ -65,58 +75,59 @@ def stopes(ijk, grade, block, cutoff, min_m3=MIN_STOPE_M3,
     if not len(ijk):
         return np.zeros(0, np.int32), []
     dims = tuple(int(v) for v in (ijk.max(0) + 1))
-    ore = np.zeros(dims, bool)
-    gg = np.zeros(dims, np.float32)
-    sel = np.isfinite(g) & (g >= float(cutoff))
+    if dims[0] * dims[1] * dims[2] > LATTICE_MAX_CELLS:
+        # a lattice this size cannot be labelled inside the modeller's memory, and
+        # being killed is worse than declining
+        return np.zeros(len(ijk), np.int32), []
     I, J, K = ijk[:, 0], ijk[:, 1], ijk[:, 2]
+    sel = np.isfinite(g) & (g >= float(cutoff))
+    ore = np.zeros(dims, bool)
     ore[I[sel], J[sel], K[sel]] = True
-    gg[I, J, K] = np.where(np.isfinite(g), g, 0.0)
-    present = np.zeros(dims, bool)
-    present[I, J, K] = True
 
-    body = ore
-    if dilute:
-        # waste wholly inside the ore is mined with it
-        body = ndimage.binary_fill_holes(ore)
-
+    body = ndimage.binary_fill_holes(ore) if dilute else ore
     lab, n = ndimage.label(body, structure=np.ones((3, 3, 3), bool))
+    del body
     if not n:
         return np.zeros(len(ijk), np.int32), []
-    keep = {}
-    out_lab = np.zeros(dims, np.int32)
-    nxt = 0
-    objs = ndimage.find_objects(lab)
+
+    # from here on everything is per BLOCK, not per cell
+    per = lab[I, J, K].astype(np.int64)
+    del lab
+    cnt = np.bincount(per, minlength=n + 1)
+    # a stope's extent, from the blocks in it rather than from a dense slice
+    big = np.full(n + 1, -1 << 30, np.int64); sml = np.full(n + 1, 1 << 30, np.int64)
+    spans = []
+    for ax, step in ((I, bx), (J, by), (K, bz)):
+        hi = big.copy(); lo = sml.copy()
+        np.maximum.at(hi, per, ax); np.minimum.at(lo, per, ax)
+        spans.append((hi - lo + 1) * step)
+    S = np.vstack(spans)                       # 3 x (n+1), metres
+    gg = np.where(np.isfinite(g), g, 0.0)
+    gsum = np.bincount(per, weights=gg, minlength=n + 1)
+    osum = np.bincount(per, weights=np.where(sel, gg, 0.0), minlength=n + 1)
+    ocnt = np.bincount(per, weights=sel.astype(float), minlength=n + 1)
+
+    keep = np.zeros(n + 1, bool)
     for li in range(1, n + 1):
-        sl = objs[li - 1]
-        if sl is None:
+        if cnt[li] * vol < float(min_m3):
             continue
-        m = (lab[sl] == li)
-        cnt = int(m.sum())
-        if cnt * vol < float(min_m3):
+        sp = np.sort(S[:, li])[::-1]
+        if sp[1] < float(min_span_m):          # long in one direction only
             continue
-        # span: the two longest directions must both reach the minimum, so a
-        # single string of blocks down one hole is not a stope
-        spans = sorted([(sl[0].stop - sl[0].start) * bx,
-                        (sl[1].stop - sl[1].start) * by,
-                        (sl[2].stop - sl[2].start) * bz], reverse=True)
-        if spans[1] < float(min_span_m):
-            continue
-        nxt += 1
-        out_lab[sl][m] = nxt
-        sub_ore = m & ore[sl]
-        sub_est = m & present[sl]
-        gv = gg[sl][sub_est]
-        keep[nxt] = {
-            "id": nxt,
-            "blocks": cnt,
-            "ore_blocks": int(sub_ore.sum()),
-            "volume_m3": round(cnt * vol, 1),
-            "dilution": round(1.0 - (sub_ore.sum() / cnt), 4) if cnt else 0.0,
-            "grade": round(float(gv.mean()), 4) if gv.size else None,
-            "ore_grade": round(float(gg[sl][sub_ore].mean()), 4) if sub_ore.any() else None,
-        }
-    per_block = out_lab[I, J, K].astype(np.int32)
-    return per_block, [keep[k] for k in sorted(keep)]
+        keep[li] = True
+    remap = np.zeros(n + 1, np.int32)
+    remap[keep] = np.arange(1, int(keep.sum()) + 1, dtype=np.int32)
+    out = []
+    for li in np.flatnonzero(keep):
+        c = int(cnt[li])
+        out.append({"id": int(remap[li]), "blocks": c,
+                    "ore_blocks": int(ocnt[li]),
+                    "volume_m3": round(c * vol, 1),
+                    "dilution": round(1.0 - ocnt[li] / c, 4) if c else 0.0,
+                    "grade": round(float(gsum[li] / c), 4) if c else None,
+                    "ore_grade": (round(float(osum[li] / ocnt[li]), 4)
+                                  if ocnt[li] else None)})
+    return remap[per].astype(np.int32), out
 
 
 def pit_shell(ijk, grade, block, origin, cutoff, surface_z,
