@@ -1498,5 +1498,20 @@
   "size_kb": 10065,
   "collected": "2026-11-25T22:30:49Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_RYR-2026-11-25-technical-report-ni-43-101-english-128d.pdf"
+ },
+ {
+  "file": "ceo_SEAGX-2026-11-30-technical-report-ni-43-101-english-d1f9.pdf",
+  "filing_ref": "SEAGX-2026-11-30-technical-report-ni-43-101-english-d1f9.pdf",
+  "company": "SEAGX",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-11-30",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/SEAGX-2026-11-30-technical-report-ni-43-101-english-d1f9.pdf",
+  "source": "ceo.ca",
+  "size_kb": 3457,
+  "collected": "2026-12-01T11:47:07Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_SEAGX-2026-11-30-technical-report-ni-43-101-english-d1f9.pdf"
  }
 ]
