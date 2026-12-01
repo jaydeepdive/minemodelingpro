@@ -829,12 +829,33 @@ def voids_for(mid_sel, R, traces, width, reach, clear=None):
 
 def build(c, rot=None, aniso=None, reach=60.0, step=None, min_thick=0.3,
           max_thick=None, taper=0.35, max_nodes=240_000, fill_step=None,
-          res=None, style=None, traces=None):
+          res=None, style=None, traces=None, mine_width=None):
     """The veins these contacts describe: surfaces, and the points inside them.
+
+    `mine_width` is the minimum mining width in metres — the narrowest heading
+    that can actually be taken underground. It widens the mining shape only; the
+    geological solid keeps the thickness the core measured.
 
     Contacts that cannot be walked between within the reach are separate veins
     and get separate surfaces, which is what keeps a reference surface from
     being fitted halfway between two of them."""
+    global MINE_WIDTH_M
+    _prev_mw = MINE_WIDTH_M
+    if mine_width is not None and float(mine_width) > 0:
+        MINE_WIDTH_M = float(mine_width)
+    try:
+        return _build(c, rot=rot, aniso=aniso, reach=reach, step=step,
+                      min_thick=min_thick, max_thick=max_thick, taper=taper,
+                      max_nodes=max_nodes, fill_step=fill_step, res=res,
+                      style=style, traces=traces)
+    finally:
+        MINE_WIDTH_M = _prev_mw
+
+
+def _build(c, rot=None, aniso=None, reach=60.0, step=None, min_thick=0.3,
+           max_thick=None, taper=0.35, max_nodes=240_000, fill_step=None,
+           res=None, style=None, traces=None):
+    """The body of the vein builder; `build` wraps it to scope the mining width."""
     mid_all = np.asarray(c["mid"], float)
     if not len(mid_all):
         return None
@@ -1426,7 +1447,7 @@ def _merge_veins(built, mid_all, c):
 def _one(c, rot=None, aniso=None, reach=60.0, step=None, min_thick=0.3,
          max_thick=None, taper=0.35, max_nodes=240_000, fill_step=None,
          extrap=0.25, res=None, voids=None, unroll=None,
-         mine_width=MINE_WIDTH_M):
+         mine_width=None):
     """One vein: a closed surface, and the points inside it for the estimator.
 
     Three contacts minimum. One intercept is a point and two are a line, and
@@ -1608,7 +1629,13 @@ def _one(c, rot=None, aniso=None, reach=60.0, step=None, min_thick=0.3,
     # out to the minimum width a stope can be taken at. Where the vein is
     # already wider than that it is left alone, so a 6 m lens is not thinned to
     # a 2 m drive.
-    mw = float(mine_width or 0.0)
+    # MINIMUM MINING WIDTH. Nobody mines a one-metre vein: an underground
+    # heading has to be wide enough to drill, blast and muck, so the shape that
+    # would actually be taken is the vein opened out to that width, and the wall
+    # rock that comes with it is dilution rather than ore. Resolved here rather
+    # than bound at import, so a project can state its own.
+    mw = float(MINE_WIDTH_M if mine_width is None else mine_width)
+    mw = mw if mw > 0 else 0.0
     if mw > 0.0:
         THM = np.maximum(THK, mw)
         vm, fm = _skin(M, _nodes(U, V, REF, THM, R, +0.5, unroll),

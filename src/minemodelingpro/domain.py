@@ -382,7 +382,7 @@ def boundary_of(cent, rot, reach):
 
 def _vein(segments, at, threshold, rot, aniso, reach, thickness, info,
           vein_nodes=240_000, max_points=600_000, vein_reach=None, style=None,
-          traces=None):
+          traces=None, mine_width=None):
     """The vein-modelling path: contacts, a reference surface, a thickness.
 
     `reach` is the link reach — the distance at which the old triangulation was
@@ -410,7 +410,7 @@ def _vein(segments, at, threshold, rot, aniso, reach, thickness, info,
                          min_thick=0.3, max_thick=(float(thickness) * 3
                                                    if thickness else None),
                          max_nodes=int(max(vein_nodes, 2_000)), style=style,
-                         traces=traces)
+                         traces=traces, mine_width=mine_width)
         if out is None:
             return None
         info.update({"mode": "vein", "intercepts": out["n_contacts"],
@@ -706,7 +706,7 @@ def _inside_points(V, F, seed, step):
 def wireframe(pts, g, hid, threshold, rot=None, aniso=None, reach=120.0, step=8.0,
               thickness=None, max_points=600_000, segments=None, at=None,
               vein_nodes=240_000, vein_reach=None, style=None, traces=None,
-              face_budget=None):
+              face_budget=None, mine_width=None):
     """The body a qualified person would draw, as a cloud of points inside it.
 
     The skeleton this replaces joined intercepts with lines, and a line has no
@@ -746,7 +746,8 @@ def wireframe(pts, g, hid, threshold, rot=None, aniso=None, reach=120.0, step=8.
     # rather than treating a vein as one more implicit surface.
     if segments is not None and at is not None and mode != "alpha":
         got = _vein(segments, at, threshold, rot, aniso, reach, thickness, info,
-                    vein_nodes, max_points, vein_reach, style, traces)
+                    vein_nodes, max_points, vein_reach, style, traces,
+                    mine_width=mine_width)
         if got is not None:
             return got
     # Otherwise the body as a scalar field — the deposit that is not tabular,

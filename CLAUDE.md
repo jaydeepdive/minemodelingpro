@@ -3705,6 +3705,97 @@ depth:
 
 The cone-volume check against pi r^2 h / 3 still holds it honest. MODEL_VERSION 31.
 
+## A cap may not quietly remove the deposit (2026-12-01)
+
+Jordan: "this capping issue is going to be an issue on any project not just this
+one. you need to find a proper way to correct things here. refer to how leapfrog
+does things."
+
+Right on all three counts. The ore-population fix (2026-11-21) corrected WHICH
+samples the percentile is taken over; it did not address the deeper fault, which
+is that **truncation is the wrong tool once the high grade is a second
+population**. Langis's cap landed at 2,248 g/t and still removed 30% of the
+silver at composite scale and 61% at assay scale, because the deposit IS its top
+one per cent of samples:
+
+      >= 15 g/t      1,489 samples (3.1%)   93.8% of the metal
+      >= 100         470 (1.0%)             87.2%
+      >= 1,000       112 (0.23%)            68.5%
+      >= 2,248       43                     56.3%
+      >= 20,000      6                      32.9%
+
+Fitting a lognormal to the body (p50-p95) and extrapolating: p99 predicts 34 g/t
+against 97 observed, p99.9 predicts 200 against 1,895. Two populations, and the
+upper one is the orebody.
+
+**`sanity.cap_metal_guard` is the general answer, and it is a budget rather than
+a percentile: a cap may not remove more than `METAL_AT_RISK` (10%) of the
+contained metal.** Above that it is lifted until it is within budget, and the
+note says what it did. Where nothing short of the largest sample satisfies the
+budget, capping is abandoned and the flag says to domain the high grade instead
+— which is what Leapfrog is built around and what a qualified person does with a
+second population. `model3d` then switches **outlier restriction** on
+automatically (twice the style's halo, else 20 m) so an uncapped bonanza still
+cannot smear across the property.
+
+      Langis-like   p99.5 cap 2,334 removes 60%  ->  lifted to 67,776, removes 10%
+      Huajoto Au    cap    113 removes 31%       ->  lifted to    699, removes 10%
+      ordinary deposit, no sample dominating      ->  untouched
+
+`sanity.population_break` is in beside it: the log-probability disintegration
+point, which is where a second population separates. It is reported, not yet
+driving the cap — a first version keyed off the fit window rather than the data
+and found a "break" at the window's own edge, so it needs real-population
+testing before it decides anything.
+
+## The minimum mining width is a project's to set (2026-12-01)
+
+Jordan: "even if this is high grade stuff, the wireframe needs to include a
+mineable width. we cant mine at 1m. thats not how underground works. theres
+always going to be some dilution."
+
+`MINE_WIDTH_M` was a module constant at 2.0 m. It is now `mine_width_m`, a
+registered parameter; `veins.build` scopes the constant for the duration of a
+build and `_build` carries the body, so every vein in that project is opened to
+the stated heading width. The geological solid keeps the thickness the core
+measured — the two are different objects and the difference is the dilution:
+
+      mine_width_m = 2.0   ore 244,881 m3   mined 255,897 m3    4.3% dilution
+      mine_width_m = 4.0   ore 244,881 m3   mined 284,244 m3   13.8% dilution
+
+*Caught while wiring it:* `_mine_width()` asked the module for the constant
+AFTER the build had put it back, so the page reported 2 m while the shape had
+been opened to 4. It takes the project settings now. The same class of quiet
+disagreement between a number and a picture as the fill ratio and the zone
+labels before it.
+
+### Still open: the bodies that get no surface
+
+Jordan: "there is still high grade blocks nowhere near a vein that you havent
+properly included in a wireframe." On Langis that is 9 of 33 bodies — one or two
+intercepts, which cannot be triangulated (`MIN_CONTACTS` 3) and are drawn as the
+intercepts themselves. 136 kt at 45.6 g/t, 4.4% of the metal, sits outside every
+shape as a result.
+
+The fix is a LENS around such an intercept, and the design is constrained by the
+attempt that failed before: drawing a disc **the width of the reach** put
+forty-four circles on a 923-hole property and looked like spilled confetti. A
+lens must instead be sized by the intercept's OWN measured width (opened to
+`mine_width_m`) and bounded along strike and down dip by something modest — half
+the drill spacing, which is as far as one hole credits continuity — oriented by
+the structural trend. Small and honest rather than a disc. Not built yet.
+
+**Also unresolved, and larger: the block model is 12x the volume of the
+wireframe it is modelling.** Langis is 10 x 10 x 6 m blocks against a median 3 m
+vein — 45.5 Mt of blocks over 1.39 M m3 (3.79 Mt) of actual vein. That inflates
+tonnage, dilutes grade, and is why 17.5% of the metal renders "against the vein"
+rather than in it: a 3 m sheet cannot be represented by a 600 m3 voxel. Finer
+blocks do not fix it either — they lose metal instead, because rasterising a
+surface thinner than the voxel makes the body's volume a property of the grid.
+The answer is sub-blocking at the wireframe boundary, which is how every
+commercial package handles a narrow vein, and it is the next real piece of work.
+MODEL_VERSION 32.
+
 ## Reasonable backlog / ideas
 
 - Downhole surveys: supported end to end (drill_tables reads survey tables — hole/depth/azimuth/dip, plausibility-filtered; model3d desurveys by minimum curvature; the viewer draws curved paths). As of 2026-09-19 none of the 201 archived reports publish real survey tables, so holes are straight on collar az/dip until a report or feed supplies them.

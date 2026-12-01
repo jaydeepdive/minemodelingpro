@@ -274,5 +274,46 @@ check("on a reported-intercepts database the two rules agree",
 check("too few mineralised samples falls back rather than inventing a statistic",
       S.cap_grade("Au", [0.1] * 60 + [9.0, 11.0], "g/t", 99.5, 5.0)[1] is None)
 
+# ------------------------- a cap may not quietly remove the deposit
+# Jordan: "this capping issue is going to be an issue on any project not just
+# this one." Right — the fault is not which percentile but that truncation is
+# the wrong tool once the high grade is a second population. Langis's cap sat at
+# 2,248 g/t and took 61% of the silver with it.
+_rng3 = _np.random.default_rng(3)
+_body = _np.clip(_np.exp(_rng3.normal(_np.log(8.0), 1.05, 4369)), 3.0, 140.0)
+_tail = [146,222,298,342,399,431,498,581,662,717,812,888,990,1095,1210,1370,1565,
+         1750,1895,2190,2460,3050,3780,5360,7900,12386,23245,54652,82334,89125]
+_LANGIS = _np.sort(_body); _LANGIS[-len(_tail):] = _tail
+
+def _removes(pop, cap):
+    return 1.0 - _np.minimum(pop, cap).sum() / pop.sum()
+
+_cap0 = float(_np.percentile(_LANGIS, 99.5))
+check("a bonanza deposit's own percentile still guts it",
+      _removes(_LANGIS, _cap0) > 0.4, "%.0f%%" % (100 * _removes(_LANGIS, _cap0)))
+_new, _note = S.cap_metal_guard(_LANGIS, None, _cap0)
+check("the guard lifts it until it takes no more than the budget",
+      _new and _removes(_LANGIS, _new) <= S.METAL_AT_RISK + 1e-6,
+      "%s -> removes %.1f%%" % (_new, 100 * _removes(_LANGIS, _new or _cap0)))
+check("and says what it did and why", _note and "different deposit" in _note, repr(_note))
+check("the biggest sample survives nearly intact",
+      _new and _new > 0.5 * _LANGIS.max(), str(_new))
+
+# an ordinary deposit is left alone
+_ord = _np.exp(_rng3.normal(_np.log(1.0), 0.8, 5000))
+_c = float(_np.percentile(_ord, 99.5))
+_n2, _note2 = S.cap_metal_guard(_ord, None, _c)
+check("a deposit where no sample dominates is not touched",
+      _n2 == _c and _note2 is None, "%s / %r" % (_n2, _note2))
+
+# and where even the top sample cannot satisfy the budget, capping is abandoned
+# one sample carrying essentially the whole deposit: no cap below it can keep
+# within the budget, so capping is abandoned and restriction takes the job
+_two = _np.concatenate([_np.full(400, 1.0), [5e6]])
+_n3, _note3 = S.cap_metal_guard(_two, None, 10.0, limit=0.01)
+check("capping is abandoned when no cap can meet the budget", _n3 is None, str(_n3))
+check("and it says to domain the high grade instead",
+      _note3 and "second population" in _note3, repr(_note3))
+
 print("\n%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

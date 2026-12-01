@@ -592,6 +592,168 @@ def cap_grade(el, values, unit=None, pct=99.5, cutoff=None):
     return float(np.percentile(v, pct)), None
 
 
+# Where the upper tail stops behaving like the population below it. Measured in
+# standard deviations of the log-probability fit's own residual, so it adapts to
+# how noisy the data is rather than being a grade.
+BREAK_SIGMA = 2.5
+BREAK_MIN_N = 60          # below this a tail is not a population
+BREAK_FIT = (0.05, 0.80)  # the body of the distribution the line is fitted to
+
+
+def population_break(values, pct_lo=BREAK_FIT[0], pct_hi=BREAK_FIT[1],
+                     sigma=BREAK_SIGMA):
+    """The grade at which a second, higher population separates from the first.
+
+    THIS IS WHAT A CAP SHOULD BE READ FROM, and it is how the question is
+    actually settled in practice — on a log-probability plot, a single lognormal
+    population is a straight line, and the grade where the upper tail lifts off
+    that line is where a different population begins. Leapfrog's own answer to a
+    bonanza tail is to DOMAIN it rather than truncate it, and that is only
+    possible once you know where it starts.
+
+    A percentile cannot find this. The 99.5th percentile of Langis is 368 g/t and
+    the break is near 50: the percentile answers "where are my top half per cent
+    of samples", which is a fact about sample counts, while the break answers
+    "where does the rock change", which is a fact about the deposit.
+
+    Returns ``(grade, info)``, or ``(None, info)`` when the tail is consistent
+    with one population — in which case there is nothing to domain and an
+    ordinary cap is the right tool.
+    """
+    v = np.asarray([x for x in values if x is not None and np.isfinite(x) and x > 0],
+                   float)
+    if len(v) < BREAK_MIN_N:
+        return None, {"reason": "too few positive samples"}
+    v = np.sort(v)
+    n = len(v)
+    p = (np.arange(n) + 0.5) / n
+    x = np.log(v)
+    # normal quantile without scipy: Acklam's rational approximation is overkill
+    # here, and erfinv is in numpy's polynomial-free path via the math module
+    import math
+    z = np.array([math.sqrt(2.0) * _erfinv(2.0 * pi - 1.0) for pi in p])
+    lo = int(pct_lo * n)
+    hi = int(pct_hi * n)
+    if hi - lo < 20:
+        return None, {"reason": "too little body to fit"}
+    A = np.vstack([z[lo:hi], np.ones(hi - lo)]).T
+    slope, icpt = np.linalg.lstsq(A, x[lo:hi], rcond=None)[0]
+    if not np.isfinite(slope) or slope <= 0:
+        return None, {"reason": "no lognormal body to fit"}
+    resid = x[lo:hi] - (slope * z[lo:hi] + icpt)
+    sd = float(np.std(resid)) or 1e-9
+    pred = slope * z + icpt
+    over = (x - pred) > sigma * sd
+    # the break is where the tail leaves the line AND stays off it
+    idx = None
+    for i in range(hi, n):
+        if over[i] and over[i:].mean() > 0.8:
+            idx = i
+            break
+    if idx is None:
+        return None, {"reason": "the tail is consistent with one population",
+                      "sigma": sigma}
+    g = float(v[idx])
+    return g, {"break_grade": round(g, 3), "n_above": int(n - idx),
+               "share_of_samples": round((n - idx) / n, 5),
+               "fit_sigma_log": round(sd, 3)}
+
+
+def _erfinv(y):
+    """Inverse error function, good to about 1e-9 over the range we use."""
+    import math
+    if y <= -1.0:
+        return -float("inf")
+    if y >= 1.0:
+        return float("inf")
+    a = 0.147
+    ln = math.log(1.0 - y * y)
+    t1 = 2.0 / (math.pi * a) + ln / 2.0
+    return math.copysign(math.sqrt(max(0.0, math.sqrt(t1 * t1 - ln / a) - t1)), y)
+
+
+def metal_share_above(values, lengths, grade):
+    """The share of contained metal carried by samples at or above `grade`."""
+    v = np.asarray(values, float)
+    L = (np.ones(len(v)) if lengths is None
+         else np.where(np.isfinite(np.asarray(lengths, float))
+                       & (np.asarray(lengths, float) > 0),
+                       np.asarray(lengths, float), 1.0))
+    ok = np.isfinite(v) & (v > 0)
+    v, L = v[ok], L[ok]
+    tot = float((v * L).sum())
+    if tot <= 0:
+        return 0.0
+    return float((v[v >= grade] * L[v >= grade]).sum() / tot)
+
+
+# A CAP THAT REMOVES THIS MUCH OF THE METAL IS NOT A CAP.
+#
+# Capping exists to stop one sample dominating an estimate. When the samples it
+# truncates carry a third of the deposit's metal, it is no longer trimming an
+# outlier — it is modelling a different deposit. Langis is the case that proves
+# it: the cap sat at 2,248 g/t and removed 30% of the silver at composite scale
+# and 56% at assay scale, because the deposit IS its top one per cent of samples.
+# No choice of percentile fixes that, because the problem is not which percentile
+# but that truncation is the wrong tool for a bonanza population.
+METAL_AT_RISK = 0.10
+
+
+def cap_metal_guard(values, lengths, cap, limit=METAL_AT_RISK):
+    """Raise a cap that would remove too much of the deposit's metal, and say so.
+
+    Returns ``(cap, note)``. The cap is lifted until it takes no more than
+    `limit` of the contained metal; if no cap can do that below the maximum
+    sample, capping is abandoned altogether and the note says the high grade
+    needs domaining and outlier restriction rather than truncation — which is
+    what a qualified person would do with a second population, and what Leapfrog
+    is built around.
+    """
+    v = np.asarray([x for x in values if x is not None and np.isfinite(x) and x > 0],
+                   float)
+    if not len(v) or not cap:
+        return cap, None
+    L = (np.ones(len(v)) if lengths is None else
+         np.asarray([l if (l and np.isfinite(l) and l > 0) else 1.0
+                     for x, l in zip(values, lengths)
+                     if x is not None and np.isfinite(x) and x > 0], float))
+    tot = float((v * L).sum())
+    if tot <= 0:
+        return cap, None
+
+    def removed(c):
+        return 1.0 - float((np.minimum(v, c) * L).sum() / tot)
+
+    r0 = removed(cap)
+    if r0 <= limit:
+        return cap, None
+    # Lift the cap until it is within the budget. Capping AT the largest sample
+    # removes nothing by definition, so a cap that satisfies the budget always
+    # exists — the question is only how close to "no cap at all" it has to get,
+    # and that is the useful thing to report.
+    top = float(v.max())
+    lo, hi = float(cap), top
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if removed(mid) > limit:
+            lo = mid
+        else:
+            hi = mid
+    # a "cap" sitting within a tenth of the largest sample is not capping
+    # anything; say so rather than pretending the knob did something
+    if hi >= top * 0.90:
+        return None, (f"capping is the wrong tool here: nothing short of the "
+                      f"largest sample ({top:,.0f}) keeps within "
+                      f"{100 * limit:.0f}% of the contained metal, so the high "
+                      f"grade is a second population rather than a set of "
+                      f"outliers. Left uncapped and bounded by outlier "
+                      f"restriction instead — domain it to estimate it properly")
+    return hi, (f"the {cap:,.0f} cap would have removed {100 * r0:.0f}% of the "
+                f"contained metal, which is a different deposit rather than a "
+                f"trimmed one; raised to {hi:,.0f} so it removes at most "
+                f"{100 * limit:.0f}%")
+
+
 def top_cut_floor(values, stated, pct=90.0):
     """A grade cap may not sit below the data it caps.
 

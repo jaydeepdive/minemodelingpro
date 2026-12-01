@@ -108,7 +108,7 @@ _VIEWER_TMPL = os.path.join(_HERE, "model3d_viewer.html")
 #      isosurfaced, instead of triangulated: it uses the holes that cut nothing
 #      as evidence of where the body is not, and a shape that folds costs no
 #      more than a flat one. Halves the bodies that got no shape at all.
-MODEL_VERSION = 31
+MODEL_VERSION = 32
 # the most domain cells to send to a browser; beyond this the envelope is drawn
 # on a coarser lattice, which is a picture of the same shape
 BODY_MAX_CELLS = 120_000
@@ -1666,8 +1666,20 @@ class Phases:
 
 
 
-def _mine_width():
-    """The minimum mining width the vein builder used, asked of it directly."""
+def _mine_width(PS=None):
+    """The minimum mining width this build used — the project's, else the default.
+
+    `veins.build` scopes the module constant for the duration of a build and puts
+    it back, so asking the module afterwards reports the default however the
+    project was set. The page then said 2 m while the shape had been opened to 4,
+    which is the kind of quiet disagreement between a number and a picture that
+    this file keeps having to fix."""
+    try:
+        w = (PS or {}).get("mine_width_m")
+        if w and float(w) > 0:
+            return float(w)
+    except Exception:
+        pass
     try:
         from minemodelingpro import veins as _V
         return float(_V.MINE_WIDTH_M)
@@ -2184,6 +2196,36 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
             if _capnote:
                 integrity.append({"level": "check", "element": el,
                                   "message": el + ": " + _capnote})
+            # HOW MUCH METAL MAY A CAP TAKE? A cap that truncates a third of the
+            # deposit's silver is not trimming outliers, it is modelling a
+            # different deposit — and no percentile fixes that, because the fault
+            # is truncation itself when the high grade is a second population.
+            _abandoned = False
+            if PS.get("top_cut") is None:
+                _newtop, _guard = SANITY.cap_metal_guard(g, None, top)
+                if _guard:
+                    integrity.append({"level": "check", "element": el,
+                                      "message": el + ": " + _guard})
+                if _newtop is None:
+                    top = float(np.max(g[np.isfinite(g)])) if np.isfinite(g).any() else top
+                    _abandoned = True
+                else:
+                    top = float(_newtop)
+            # A second population left uncapped must still not be smeared across
+            # the property, so restriction takes over the job the cap was doing
+            # badly: full grade close in, the ordinary population's ceiling
+            # beyond. Only when the project has not set it itself.
+            if _abandoned and PS.get("outlier_restrict_m") is None:
+                _auto = float((sdef or {}).get("halo_m") or 0.0) * 2.0
+                if not _auto or _auto <= 0:
+                    _auto = 20.0
+                PS = dict(PS); PS["outlier_restrict_m"] = round(_auto, 1)
+                integrity.append({
+                    "level": "check", "element": el,
+                    "message": (f"{el}: outlier restriction switched on at "
+                                f"{_auto:.0f} m, so the uncapped high grade "
+                                f"informs its own vein at full value and the "
+                                f"ordinary population's ceiling beyond it")})
             # WHAT THE CAP TAKES AWAY, said out loud.
             #
             # Capping every composite at the 99.5th percentile is standard and
@@ -2483,7 +2525,8 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
                             thickness=PS.get("true_width_m") or med_w,
                             segments=zsg, at=_at, vein_nodes=_vbudget,
                             vein_reach=zreach, style=skey, traces=_traces,
-                            face_budget=_fbudget)
+                            face_budget=_fbudget,
+                            mine_width=PS.get("mine_width_m"))
                         # BEFORE _keep_mesh, which pops `_mesh` out of the
                         # info dict — reading it afterwards gave False for
                         # every body and the bound then had nothing to bound to
@@ -2536,7 +2579,8 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
                                 pts[near], g[near], hid[near], max(bins[0], 1e-9),
                                 rot=rot_d, aniso=an_d, reach=reach,
                                 step=max(float(blk[0]), 3.0),
-                                thickness=PS.get("true_width_m") or med_w)
+                                thickness=PS.get("true_width_m") or med_w,
+                        mine_width=PS.get("mine_width_m"))
                             _lsurf = bool((_li or {}).get("_mesh") is not None)
                             _keep_mesh(_li, 0)
                             if lp is not None and len(lp):
@@ -2578,7 +2622,8 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
                                     thickness=PS.get("true_width_m") or med_w,
                                     segments=lsg, at=_at, vein_nodes=_vbudget,
                                     vein_reach=zreach, style=skey, traces=_traces,
-                                    face_budget=_fbudget)
+                                    face_budget=_fbudget,
+                                    mine_width=PS.get("mine_width_m"))
                                 _lsurf = bool((_li or {}).get("_mesh") is not None)
                                 _keep_mesh(_li, 0)
                                 if lp is not None and len(lp):
@@ -2616,7 +2661,8 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
                         dom_pts, dom_info = DOM.wireframe(
                             pts, g, hid, max(bins[0], 1e-9), rot=rot_d, aniso=an_d,
                             reach=reach, step=max(float(blk[0]), 3.0),
-                            thickness=PS.get("true_width_m") or med_w)
+                            thickness=PS.get("true_width_m") or med_w,
+                        mine_width=PS.get("mine_width_m"))
                         _keep_mesh(dom_info, 0)
                         if dom_info:
                             dom_info["from"] = "mineralised intercepts"
@@ -2935,7 +2981,7 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
                     el_out["surface"] = surface_payload(
                         dom_mesh, dom_cont, dom_vparts, dom_thick, dom_method,
                         dom_mesh_mine=dom_mesh_mine, mine_vol=dom_mine_vol,
-                        mine_width=_mine_width())
+                        mine_width=_mine_width(PS))
                 except Exception as exc:                 # geometry is a bonus layer
                     if verbose:
                         print("    surface skipped: %s" % exc)
