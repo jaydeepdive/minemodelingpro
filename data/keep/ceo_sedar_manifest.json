@@ -1513,5 +1513,35 @@
   "size_kb": 3457,
   "collected": "2026-12-01T11:47:07Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_SEAGX-2026-11-30-technical-report-ni-43-101-english-d1f9.pdf"
+ },
+ {
+  "file": "ceo_NICU-2026-12-01-technical-report-ni-43-101-english-b7f0.pdf",
+  "filing_ref": "NICU-2026-12-01-technical-report-ni-43-101-english-b7f0.pdf",
+  "company": "NICU",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-01",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/NICU-2026-12-01-technical-report-ni-43-101-english-b7f0.pdf",
+  "source": "ceo.ca",
+  "size_kb": 4704,
+  "collected": "2026-12-02T10:49:29Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_NICU-2026-12-01-technical-report-ni-43-101-english-b7f0.pdf"
+ },
+ {
+  "file": "ceo_FUSE-2026-12-01-technical-report-ni-43-101-english-e3dd.pdf",
+  "filing_ref": "FUSE-2026-12-01-technical-report-ni-43-101-english-e3dd.pdf",
+  "company": "FUSE",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-01",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/FUSE-2026-12-01-technical-report-ni-43-101-english-e3dd.pdf",
+  "source": "ceo.ca",
+  "size_kb": 6480,
+  "collected": "2026-12-02T10:49:33Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_FUSE-2026-12-01-technical-report-ni-43-101-english-e3dd.pdf"
  }
 ]
