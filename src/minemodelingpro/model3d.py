@@ -3540,6 +3540,24 @@ def _page_model(path):
 
 
 
+def _same_sources(m, ds):
+    """Does this built page rest on exactly the sources the project has now?
+
+    The version stamp says the page was built by this code; this says it was
+    built from this data. Both have to hold before a page may be reused, or a
+    new drill release would be skipped for looking recent enough."""
+    def key(seq):
+        out = []
+        for x in (seq or []):
+            if isinstance(x, dict):
+                out.append(str(x.get("id") or x.get("url") or x.get("title") or ""))
+            else:
+                out.append(str(x))
+        return sorted(k for k in out if k)
+    a, b = key(m.get("sources")), key(ds.get("sources"))
+    return bool(a) and a == b
+
+
 def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
     """One model page per PROJECT (all sources merged), the gallery, and
     models_index.json (Closeology's drill radar deep-links release URLs to it).
@@ -3558,7 +3576,68 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
         datasets = [d for d in datasets if any(o in d["slug"] for o in only)]
     cards, index = [], []
     built = set()
-    for ds in datasets:
+    # A BUILD THAT CANNOT FINISH PUBLISHES NOTHING, AND THAT IS HOW THE GALLERY
+    # WENT SIX WEEKS WITHOUT AN UPDATE.
+    #
+    # Every scheduled run from late October was cancelled on the job timeout, so
+    # the commit step never ran and the next night started from scratch — and
+    # because MODEL_VERSION had moved, every one of 616 pages was stale again.
+    # A version bump therefore guaranteed the gallery could never catch up.
+    #
+    # Two things fix that without anyone touching CI. A page already built BY
+    # THIS CODE from exactly the sources the project still has is reused, so an
+    # ordinary night rebuilds only what actually changed; and a time budget
+    # stops the run cleanly while there is still time to commit, so each night
+    # banks its progress and the next resumes.
+    # Default ON, and below the CI job's own limit, because the failure this
+    # exists to prevent is silent: the runner kills the job, the commit step
+    # never runs, and the night's work is thrown away. Set MMP_BUILD_BUDGET_S=0
+    # for an unbounded local run.
+    _b = os.environ.get("MMP_BUILD_BUDGET_S")
+    budget = float(_b) if _b not in (None, "") else 2100.0
+    t_start = time.time()
+    partial = False
+
+    def _reuse(ds_):
+        """That project's existing page, if it is current for this code and inputs."""
+        pg_ = os.path.join(out_dir, ds_["slug"] + ".html")
+        if not os.path.exists(pg_):
+            return None
+        m_ = _page_model(pg_)
+        if not m_ or m_.get("model_version") != MODEL_VERSION:
+            return None
+        return m_ if _same_sources(m_, ds_) else None
+
+    for di, ds in enumerate(datasets):
+        if budget and (time.time() - t_start) > budget:
+            # out of time: keep every page already on disk that is still current,
+            # so the gallery and the index do not lose the projects not reached
+            partial = True
+            for rest in datasets[di:]:
+                m_ = _reuse(rest)
+                if m_:
+                    built.add(rest["slug"] + ".html"); built.add(rest["slug"] + ".svg")
+                    cards.append(card_of(m_)); index.append(_index_entry(m_, site_base))
+                else:
+                    pg_ = os.path.join(out_dir, rest["slug"] + ".html")
+                    if os.path.exists(pg_):
+                        built.add(rest["slug"] + ".html")
+                        built.add(rest["slug"] + ".svg")
+                        mm = _page_model(pg_)
+                        if mm:
+                            cards.append(card_of(mm))
+                            index.append(_index_entry(mm, site_base))
+            if verbose:
+                print("[model3d] budget of %.0fs reached after %d of %d projects — "
+                      "committing progress, the next run resumes"
+                      % (budget, di, len(datasets)), flush=True)
+            break
+        if not resume_after:
+            m = _reuse(ds)
+            if m:
+                built.add(ds["slug"] + ".html"); built.add(ds["slug"] + ".svg")
+                cards.append(card_of(m)); index.append(_index_entry(m, site_base))
+                continue
         if resume_after:
             pg = os.path.join(out_dir, ds["slug"] + ".html")
             try:
@@ -3594,8 +3673,10 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
         if verbose:
             print(f"[model3d] {slug}: {m['counts']['holes']}h {m['counts']['intervals']}iv "
                   f"{m['counts']['blocks']}blk {m['primary']} kinds={m.get('kinds')} terrain={'y' if m.get('terrain') else 'n'}")
-    # remove stale model pages (old per-source pages) — keep the three.js runtime
-    if not only:
+    # remove stale model pages (old per-source pages) — keep the three.js runtime.
+    # NEVER on a partial run: the projects the budget did not reach have no entry
+    # in `built`, and sweeping them would delete the gallery a page at a time.
+    if not only and not partial:
         for f in os.listdir(out_dir):
             if f.endswith((".html", ".svg")) and f not in built and not f.startswith("_"):
                 os.remove(os.path.join(out_dir, f))      # stale model pages (keep _shell.html)
