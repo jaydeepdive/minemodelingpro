@@ -1543,5 +1543,50 @@
   "size_kb": 6480,
   "collected": "2026-12-02T10:49:33Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_FUSE-2026-12-01-technical-report-ni-43-101-english-e3dd.pdf"
+ },
+ {
+  "file": "ceo_VLTA-2026-12-03-technical-report-ni-43-101-english-ded0.pdf",
+  "filing_ref": "VLTA-2026-12-03-technical-report-ni-43-101-english-ded0.pdf",
+  "company": "VLTA",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-03",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/VLTA-2026-12-03-technical-report-ni-43-101-english-ded0.pdf",
+  "source": "ceo.ca",
+  "size_kb": 12944,
+  "collected": "2026-12-04T08:36:34Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_VLTA-2026-12-03-technical-report-ni-43-101-english-ded0.pdf"
+ },
+ {
+  "file": "ceo_SAGE-2026-12-03-technical-report-ni-43-101-english-3f7e.pdf",
+  "filing_ref": "SAGE-2026-12-03-technical-report-ni-43-101-english-3f7e.pdf",
+  "company": "SAGE",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-03",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/SAGE-2026-12-03-technical-report-ni-43-101-english-3f7e.pdf",
+  "source": "ceo.ca",
+  "size_kb": 21181,
+  "collected": "2026-12-04T08:36:42Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_SAGE-2026-12-03-technical-report-ni-43-101-english-3f7e.pdf"
+ },
+ {
+  "file": "ceo_KIC-2026-12-03-technical-report-ni-43-101-english-dea3.pdf",
+  "filing_ref": "KIC-2026-12-03-technical-report-ni-43-101-english-dea3.pdf",
+  "company": "KIC",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-03",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/KIC-2026-12-03-technical-report-ni-43-101-english-dea3.pdf",
+  "source": "ceo.ca",
+  "size_kb": 5067,
+  "collected": "2026-12-04T08:36:47Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_KIC-2026-12-03-technical-report-ni-43-101-english-dea3.pdf"
  }
 ]
