@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T06:51:49Z",
+  "generated": "2026-12-04T14:44:38Z",
   "max_bytes": 94371840,
   "tables": {
     "collars": [
@@ -560,18 +560,6 @@
         "source": "ni43101:9ca0934c0633add5",
         "rows": 25,
         "bytes": 10918
-      },
-      {
-        "file": "mmp/deposit_model/ni43101__b6f0a862566c7c39.parquet",
-        "source": "ni43101:b6f0a862566c7c39",
-        "rows": 6,
-        "bytes": 10037
-      },
-      {
-        "file": "mmp/deposit_model/ni43101__df1dc2876ba24a63.parquet",
-        "source": "ni43101:df1dc2876ba24a63",
-        "rows": 14,
-        "bytes": 9810
       },
       {
         "file": "mmp/deposit_model/sedar__ADY-2026-09-11-technical-report-ni-43-101-english-8e43.pdf.parquet",
@@ -1138,6 +1126,12 @@
         "bytes": 10473
       },
       {
+        "file": "mmp/deposit_model/ni43101__b6f0a862566c7c39.parquet",
+        "source": "ni43101:b6f0a862566c7c39",
+        "rows": 6,
+        "bytes": 10037
+      },
+      {
         "file": "mmp/deposit_model/ni43101__e671e335443969fb.parquet",
         "source": "ni43101:e671e335443969fb",
         "rows": 13,
@@ -1154,6 +1148,12 @@
         "source": "ni43101:7702c7596b1e93ff",
         "rows": 12,
         "bytes": 10819
+      },
+      {
+        "file": "mmp/deposit_model/ni43101__df1dc2876ba24a63.parquet",
+        "source": "ni43101:df1dc2876ba24a63",
+        "rows": 14,
+        "bytes": 9810
       },
       {
         "file": "mmp/deposit_model/ni43101__989b01c138ddffca.parquet",
