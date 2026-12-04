@@ -1588,5 +1588,20 @@
   "size_kb": 5067,
   "collected": "2026-12-04T08:36:47Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_KIC-2026-12-03-technical-report-ni-43-101-english-dea3.pdf"
+ },
+ {
+  "file": "ceo_NFGC-2026-12-04-technical-report-ni-43-101-english-0f14.pdf",
+  "filing_ref": "NFGC-2026-12-04-technical-report-ni-43-101-english-0f14.pdf",
+  "company": "NFGC",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-04",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/NFGC-2026-12-04-technical-report-ni-43-101-english-0f14.pdf",
+  "source": "ceo.ca",
+  "size_kb": 18954,
+  "collected": "2026-12-04T17:57:05Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_NFGC-2026-12-04-technical-report-ni-43-101-english-0f14.pdf"
  }
 ]
