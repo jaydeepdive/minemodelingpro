@@ -3540,22 +3540,85 @@ def _page_model(path):
 
 
 
+def _sources_key(seq):
+    """A project's sources as a sorted list of ids, for comparing two states."""
+    out = []
+    for x in (seq or []):
+        if isinstance(x, dict):
+            out.append(str(x.get("id") or x.get("url") or x.get("title") or ""))
+        else:
+            out.append(str(x))
+    return sorted(k for k in out if k)
+
+
 def _same_sources(m, ds):
     """Does this built page rest on exactly the sources the project has now?
 
     The version stamp says the page was built by this code; this says it was
     built from this data. Both have to hold before a page may be reused, or a
     new drill release would be skipped for looking recent enough."""
-    def key(seq):
-        out = []
-        for x in (seq or []):
-            if isinstance(x, dict):
-                out.append(str(x.get("id") or x.get("url") or x.get("title") or ""))
-            else:
-                out.append(str(x))
-        return sorted(k for k in out if k)
-    a, b = key(m.get("sources")), key(ds.get("sources"))
+    a, b = _sources_key(m.get("sources")), _sources_key(ds.get("sources"))
     return bool(a) and a == b
+
+
+# WHAT GETS BUILT FIRST DECIDES WHETHER NEW DRILLING EVER REACHES A MODEL.
+#
+# There are 761 projects and a night is 35 minutes, so a run that cannot reach
+# the end is the ordinary case rather than the exception. In the order
+# assemble() happens to return, "cannot reach the end" means every project past
+# the cut-off waits — however long its new drilling has been sitting there — and
+# a MODEL_VERSION bump makes all 761 pages stale at once, so that queue is the
+# whole corpus. A release filed against a project late in the order could wait
+# weeks behind pages being rebuilt for no reason but a version number.
+#
+# So the queue is ordered by WHY each project is stale, not by where it sorts:
+#
+#   NEW_DATA        its sources changed — new drilling or a new report
+#   NEVER_BUILT     no page at all; nobody has ever seen this project
+#   VERSION_BEHIND  its page predates this code — catch-up
+#   CURRENT         reused, and costs only a page read
+#
+# New drilling therefore reaches its model on the next run whatever the size of
+# the catch-up backlog, and the backlog itself goes oldest page first, so no
+# project can be starved by the ones ahead of it.
+NEW_DATA, NEVER_BUILT, VERSION_BEHIND, CURRENT = "new_data", "never_built", "behind", "current"
+_RANK = {NEW_DATA: 0, NEVER_BUILT: 1, VERSION_BEHIND: 2, CURRENT: 3}
+
+
+def staleness(ds, out_dir):
+    """Why this project needs rebuilding, and when its page was last written."""
+    pg = os.path.join(out_dir, ds["slug"] + ".html")
+    try:
+        age = os.path.getmtime(pg)
+    except OSError:
+        return NEVER_BUILT, 0.0
+    m = _page_model(pg)
+    if not m:
+        return NEVER_BUILT, age          # a page that cannot be read is not a page
+    if not _same_sources(m, ds):
+        return NEW_DATA, age
+    if m.get("model_version") != MODEL_VERSION:
+        return VERSION_BEHIND, age
+    return CURRENT, age
+
+
+def build_order(datasets, out_dir, verbose=True):
+    """The projects in the order a run that may not finish should build them.
+
+    Oldest page first within each class, so the catch-up queue round-robins
+    rather than rebuilding the same projects every night."""
+    graded = [(_RANK[w], age, i, ds)
+              for i, ds in enumerate(datasets)
+              for w, age in [staleness(ds, out_dir)]]
+    graded.sort(key=lambda t: (t[0], t[1], t[2]))
+    if verbose:
+        n = {}
+        for rank, _, _, _ in graded:
+            n[rank] = n.get(rank, 0) + 1
+        print("[model3d] queue: %d with new sources, %d never built, %d behind v%d, "
+              "%d current" % (n.get(0, 0), n.get(1, 0), n.get(2, 0),
+                              MODEL_VERSION, n.get(3, 0)), flush=True)
+    return [ds for _, _, _, ds in graded]
 
 
 def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
@@ -3574,6 +3637,8 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
     datasets = P.assemble(verbose=verbose)
     if only:
         datasets = [d for d in datasets if any(o in d["slug"] for o in only)]
+    # new drilling before version catch-up — see build_order
+    datasets = build_order(datasets, out_dir, verbose=verbose)
     cards, index = [], []
     built = set()
     # A BUILD THAT CANNOT FINISH PUBLISHES NOTHING, AND THAT IS HOW THE GALLERY
