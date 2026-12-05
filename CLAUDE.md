@@ -3796,6 +3796,81 @@ The answer is sub-blocking at the wireframe boundary, which is how every
 commercial package handles a narrow vein, and it is the next real piece of work.
 MODEL_VERSION 32.
 
+## The answer depends on the grid it was computed on (2026-12-05)
+
+The previous section asserted that the block model is 12x the volume of its own
+wireframe and that finer blocks lose metal rather than fixing it. Both halves
+are now MEASURED, and the size of the fault is larger than the assertion.
+
+`scripts/blocksize_invariance.py` builds the same project at 12, 8, 5 and 3 m
+blocks and reads the whole model's tonnes, grade and contained metal off row 0
+of its own grade-tonnage curve. Nothing about the rock changes between the
+columns; only the lattice does.
+
+| project | 12 m | 8 m | 5 m | 3 m | span |
+|---|---|---|---|---|---|
+| langis (Ag) contained | 8.37 M oz | | | 2.50 M oz | **3.34x** |
+| langis tonnage | | | | | 2.59x |
+| avino-asm (Ag) contained | 9.01 M | 8.12 M | 7.39 M | 6.27 M | 1.44x |
+| avino-asm tonnage | 3.13 Mt | 2.79 Mt | 2.52 Mt | 2.11 Mt | 1.48x |
+| doc-hans (Au) contained | 56.8 k | 38.3 k | 34.1 k | 27.5 k | 2.07x |
+| doc-hans tonnage | 1.38 Mt | 1.01 Mt | 922 kt | 832 kt | 1.66x |
+
+**Median 2.07x, worst 3.34x.** And the diagnostic detail: the GRADE barely
+moves (avino 89.4 -> 92.4 g/t across a 4x change in block edge) while the
+TONNAGE carries the whole discrepancy. So this is not an estimation error at
+all — the estimator is giving about the same grade to about the same ground
+every time. It is purely volumetric: a whole block is either in the body or out
+of it, so a 3 m vein inside a 12 m block is modelled four times too thick, and
+the rasterised volume of a sheet thinner than the voxel is a property of the
+voxel.
+
+**The direction matters and it is the opposite of the intuition.** Coarser
+blocks report MORE tonnage and MORE metal. Langis's headline is higher at 10 m
+than it would be at 3 m, so the figure is inflated by the lattice rather than
+suppressed by it. Any claim that a model is "coming in low" has to be made
+against a block-size-invariant number, and MMP does not yet have one.
+
+Note also that the 3 m column is not the truth either — the series has not
+converged (12 -> 8 -> 5 -> 3 falls monotonically on all three projects), because
+as blocks shrink they also start dropping out where the estimator has nothing to
+work from. **Neither end of the series is the answer; the answer is the one that
+does not move.**
+
+### The fix, specified and not yet built
+
+Partial (percent) block tonnage — report each block's ORE FRACTION instead of
+counting it whole — which is how every commercial package handles a narrow vein.
+The pieces are in place:
+
+- The true body volume is computable exactly and cheaply from geometry MMP
+  already builds: for a sheet it is the sum over the wireframe's triangles of
+  area x local thickness. `veins.py` has the reference surface and the
+  interpolated thickness; `params.domain` already reports `faces`, `points`,
+  `mode` and `thickness_m`. **Capture the mesh before `_keep_mesh` pops it** —
+  that mistake has already cost a silent no-op once (see the vein section).
+- The fill points cannot supply the fraction by counting. `wireframe` is called
+  with `step=max(block, 3.0)`, so the body is sampled AT the block size: a vein
+  gets one sample across its thickness whatever that thickness is, which is
+  precisely how the thickness information is lost. Re-sampling at a fixed fine
+  step is not safe either — `max_points=600_000` would thin a large body and
+  corrupt a count-based fraction silently.
+- So the tractable first version is a single scale factor per body, not a
+  per-block weight: `body_volume_m3 / (n_blocks x block_volume)`. Grade is a
+  weighted average and a uniform scale does not touch it, so tonnage and metal
+  scale together and the grade is left alone.
+
+**The acceptance test is the table above, flat.** A correct volumetric treatment
+gives the same tonnes, grade and contained metal at 12 m and at 3 m. Hold the
+work to that and not to whether the headline moved in a welcome direction —
+scoring it against the filed statements alone would reward whichever direction
+happens to suit the corpus, and the whole point is that one of these columns is
+arithmetic rather than geology.
+
+Every tonnage in `model3d` is `n * bt` — a block count times one scalar — at
+about ten call sites, plus `mining.py` and the viewer. That is the shape of the
+refactor: a per-block weight `w` with every `n * bt` becoming `w.sum() * bt`.
+
 ## Reasonable backlog / ideas
 
 - Downhole surveys: supported end to end (drill_tables reads survey tables — hole/depth/azimuth/dip, plausibility-filtered; model3d desurveys by minimum curvature; the viewer draws curved paths). As of 2026-09-19 none of the 201 archived reports publish real survey tables, so holes are straight on collar az/dip until a report or feed supplies them.
