@@ -3871,6 +3871,115 @@ Every tonnage in `model3d` is `n * bt` — a block count times one scalar — at
 about ten call sites, plus `mining.py` and the viewer. That is the shape of the
 refactor: a per-block weight `w` with every `n * bt` becoming `w.sum() * bt`.
 
+## The wireframe now knows its own volume (2026-12-05)
+
+The correction above needs one number MMP never computed: the volume of the body
+it is modelling. `domain.mesh_volume` / `orient_volume` / `sheet_volume` supply
+it, and the first thing they did was measure the fault:
+
+| project | wireframe | block model | block / body |
+|---|---|---|---|
+| langis-brixton-metals | 56,899 m3 | 851,400 m3 | **15.0x** |
+| avino-asm | 145,011 m3 | 685,803 m3 | 4.7x |
+| doc-hans | 49,560 m3 | 642,796 m3 | 13.0x |
+| beatons-creek-nvo | 461,231 m3 | 12,762,700 m3 | 27.7x |
+
+So the "12x" this file asserted was the right order and the wrong number: it is
+5x to 28x, and it decomposes into two causes, one of them deliberate. A thin
+sheet rasterised onto coarse blocks is most of it; the rest is `body_cells(...,
+dilate=1)`, which grows the kept set by one cell in every direction **on
+purpose**, so a vein thinner than a block is not lost when its centre falls
+outside. That dilation must stay. Which is precisely why the fix is a per-block
+ore FRACTION and not a tighter block set: keep every block the vein touches, and
+weight it by how much of it is ore.
+
+`params.domain` now carries `volume_m3`, `block_volume_m3`, `block_over_body`,
+`volume_from` and `bodies_without_a_solid`. **Reported, not applied** -- the
+correction is a change to every figure on every page and belongs with the
+invariance test passing, not with the measurement.
+
+### Three ways to get a volume, and why all three are needed
+
+- **`mesh_volume`** -- the divergence theorem, exact for a closed surface and
+  meaningless for an open one, so closure AND consistent winding are checked
+  (`_watertight`) rather than assumed.
+- **`orient_volume`** -- the same integral after re-orienting the mesh by a
+  flood fill over face adjacency (two faces agree when they traverse their
+  shared edge in opposite directions). This is what the vein builder actually
+  needs: its slabs are closed -- 8,836 faces over 4,440 vertices, no open edges
+  -- with a few hundred faces inside out, and those subtract from the ones
+  around them. **Langis came back as 32,979 m3 for a body of 56,899.** Each
+  connected shell is filled and measured separately, because a deposit is many
+  veins and a shell that came out globally inverted would otherwise subtract
+  itself from its neighbours.
+- **`sheet_volume`** -- the integral of thickness over area, for a surface that
+  is genuinely open. Refuses rather than guesses when the thickness array does
+  not describe those vertices: a wrong-length thickness paired with a mesh
+  produces a plausible number out of unrelated data.
+
+Volumes are integrated about the mesh's own centroid, not the origin. Same
+answer for a closed surface, but a deposit sits hundreds of thousands of metres
+from a projected origin and differencing numbers that large to recover a 3 m
+vein loses most of the precision to cancellation. `test_mesh_volume.py` pins
+that case (a 400 x 300 x 3 m slab at easting 498,000) along with cubes, a
+sphere, a tapering sheet, and every refusal. 30 checks.
+
+### A real bug, found by taking a volume over a mesh nobody had integrated
+
+**`sheet_mesh` stitched its rim with the opposite winding to its own caps.** The
+top is `faces` and the bottom is `faces` reversed, so both face outward; the rim
+as `(a, b, b+n)` faces INWARD. The result is closed -- every edge used twice --
+and inside out along its own edge, so the walls subtract what the caps add: a
+400 x 300 x 3 m slab measured **100 m3 instead of 360,000**.
+
+Nothing had noticed because the only consumer was a renderer that lights both
+sides. It is fixed, and the old winding is rebuilt inside `test_mesh_volume.py`
+and asserted to be caught, because "closed" and "correctly wound" are different
+properties and only one of them was ever being checked.
+
+**The lesson is the one this file keeps relearning in a new costume: a geometric
+quantity needs an independent check of the same KIND.** Perpendicular against
+horizontal residuals cost a day on the vein spine; closed against consistently
+wound cost this one. Both times a working mechanism hid behind a confident
+number.
+
+## A cap inside its budget is still deleting an orebody (2026-12-05)
+
+Jordan: "this capping issue is going to be an issue on any project not just this
+one. you need to find a proper way to correct things here."
+
+`cap_metal_guard` refuses a cap that would remove more than a tenth of a metal
+and that guard works -- Langis caps at 6,593 g/t and removes **exactly 10%**.
+But inside the budget is not the same as trimming outliers: a tenth of the
+silver, taken off the samples that carry the vein, is the deposit being modelled
+smaller than it was drilled. The build was already printing advice to a READER
+to set `outlier_restrict_m`; there was no reason it could not act on it.
+
+It now does, when the cap removes at least `RESTRICT_WHEN_CAP_TAKES` (0.05) of a
+metal and the project has set neither knob. A cap the project's own 43-101
+states is left alone -- that is a qualified person's decision, and the first
+corpus run was all such projects (Goldboro's report states 80 g/t; the arms were
+identical and correctly so). `MMP_RESTRICT=off` restores the old behaviour.
+MODEL_VERSION 33.
+
+Measured on Langis (132 holes in this container's bank, 1 restricted composite):
+
+      grade 73.5 -> 78.3 g/t Ag, contained 5.50 -> 5.85 M oz
+      blocks 1,419 -> 1,419
+
+**The block count does not move**, which is the point: the metal came back and
+stayed in its own vein rather than being smeared across the property. That is
+the distinction between restriction and simply raising the cap.
+
+**Shipped on the mechanism, and the population is why.** `scripts/restrict_ab.py`
+screens the restricted arm first and only pairs projects the model itself says
+can move -- no restriction distance in its params means no composite was ever
+treated differently, so the two arms are the same build. Over the first 43
+projects with >= 60 holes, **the cap takes >= 5% on about 13% of them and
+restriction engages on about 2%**, and almost none of those also carry a filed
+statement. So this is a narrow intervention that the corpus cannot score, not a
+measured accuracy gain, and it should not be described as one.
+
 ## Reasonable backlog / ideas
 
 - Downhole surveys: supported end to end (drill_tables reads survey tables — hole/depth/azimuth/dip, plausibility-filtered; model3d desurveys by minimum curvature; the viewer draws curved paths). As of 2026-09-19 none of the 201 archived reports publish real survey tables, so holes are straight on collar az/dip until a report or feed supplies them.

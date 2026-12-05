@@ -108,7 +108,14 @@ _VIEWER_TMPL = os.path.join(_HERE, "model3d_viewer.html")
 #      isosurfaced, instead of triangulated: it uses the holes that cut nothing
 #      as evidence of where the body is not, and a shape that folds costs no
 #      more than a flat one. Halves the bodies that got no shape at all.
-MODEL_VERSION = 32
+MODEL_VERSION = 33
+
+# How much of a metal a cap may remove before restriction is switched on as well.
+# cap_metal_guard's own ceiling is a tenth (sanity.METAL_AT_RISK); this is the
+# point at which the cap stops looking like outlier trimming and starts looking
+# like a second population being truncated. Measured, not assumed — see the
+# corpus run in CLAUDE.md. MMP_RESTRICT=off restores the old behaviour.
+RESTRICT_WHEN_CAP_TAKES = 0.05
 # the most domain cells to send to a browser; beyond this the envelope is drawn
 # on a coarser lattice, which is a picture of the same shape
 BODY_MAX_CELLS = 120_000
@@ -2216,9 +2223,7 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
             # badly: full grade close in, the ordinary population's ceiling
             # beyond. Only when the project has not set it itself.
             if _abandoned and PS.get("outlier_restrict_m") is None:
-                _auto = float((sdef or {}).get("halo_m") or 0.0) * 2.0
-                if not _auto or _auto <= 0:
-                    _auto = 20.0
+                _auto = _restrict_distance(sdef)
                 PS = dict(PS); PS["outlier_restrict_m"] = round(_auto, 1)
                 integrity.append({
                     "level": "check", "element": el,
@@ -2252,6 +2257,36 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
                                 f"not an outlier — set 'top_cut', or set "
                                 f"'outlier_restrict_m' to keep the high grade "
                                 f"close to where it was measured")})
+            # A CAP THAT STAYS INSIDE ITS BUDGET IS STILL DELETING AN OREBODY.
+            #
+            # cap_metal_guard refuses a cap that would remove more than a tenth
+            # of the contained metal, and that ceiling did its job: Langis caps
+            # at 8,818 g/t and removes exactly 10%. But "inside the budget" is
+            # not the same as "trimming outliers" — ten per cent of the silver,
+            # taken off the samples that carry the vein, is the deposit being
+            # modelled smaller than it was drilled. The message above has been
+            # telling a READER to set outlier_restrict_m; there is no reason the
+            # build cannot act on its own advice.
+            #
+            # So when the cap is doing real work, restriction takes over the part
+            # of the job truncation does badly: the high-grade composite informs
+            # its own vein at its measured value and the ordinary population's
+            # ceiling beyond it. The metal stays in the model and stays local.
+            # Only when the project has not set either knob itself — a stated
+            # top_cut is the qualified person's decision and is left alone.
+            if (cap_n and cap_loss >= RESTRICT_WHEN_CAP_TAKES
+                    and PS.get("outlier_restrict_m") is None
+                    and PS.get("top_cut") is None
+                    and (os.environ.get("MMP_RESTRICT") or "").lower() != "off"):
+                _auto = _restrict_distance(sdef)
+                PS = dict(PS); PS["outlier_restrict_m"] = round(_auto, 1)
+                integrity.append({
+                    "level": "check", "element": el,
+                    "message": (f"{el}: the cap removes {100 * cap_loss:.1f}% of "
+                                f"the {el} assayed, so outlier restriction is "
+                                f"switched on at {_auto:.0f} m — the high grade "
+                                f"informs its own vein at the value measured and "
+                                f"the cap only beyond that reach")})
             spacing = float(PS.get("spacing_m") or _spacing(cent))
             eopts = dict(PS)
             eopts.setdefault("anisotropy", sdef.get("anisotropy"))
@@ -2311,6 +2346,8 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
             dom_mesh_mine = []
             dom_mine_pts = []
             dom_mine_vol = [0.0, 0.0]        # ore m3, mined m3
+            dom_body_vol = [0.0, 0]          # true body m3, bodies with no solid
+            dom_vol_how = {}                 # how each body's volume was obtained
             dom_cont = []
             dom_vparts = []
             dom_vseq = [0]          # vein ids run across the whole element
@@ -2372,6 +2409,14 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
                     dom_mine_pts.append(np.asarray(pmine, float))
                 dom_mine_vol[0] += float((inf or {}).get("vol_ore_m3") or 0.0)
                 dom_mine_vol[1] += float((inf or {}).get("vol_mine_m3") or 0.0)
+                # the body's own volume, totalled while each surface is in hand
+                _bvol = (inf or {}).get("volume_m3")
+                if _bvol:
+                    dom_body_vol[0] += float(_bvol)
+                    _vh = (inf or {}).get("volume_from") or "?"
+                    dom_vol_how[_vh] = dom_vol_how.get(_vh, 0) + 1
+                else:
+                    dom_body_vol[1] += 1
                 for q in (vps or [{"vein": 0}]):
                     e = {"id": int(base + int(q.get("vein") or 0)),
                          "body": int(zid),
@@ -2697,6 +2742,34 @@ def build_project(ds, max_elements=3, verbose=False, settings=None):
                 domain_reach=dom_reach)
             if dom_info:
                 params["domain"] = dom_info
+                # THE RASTERISATION, MEASURED AGAINST THE BODY ITSELF.
+                #
+                # Tonnage in this model is a block count times one scalar, and
+                # that count is the body rasterised at the lattice's own
+                # resolution: a whole block is in the deposit or out of it, so a
+                # 3 m vein inside a 12 m block is modelled four times too thick.
+                # Measured, the whole answer moves by up to 3.34x with the block
+                # size alone (scripts/blocksize_invariance.py).
+                #
+                # The wireframe knows better, because it is a closed surface with
+                # a real thickness on it. REPORTED, NOT APPLIED: correcting the
+                # tonnage is a change to every figure on every page and belongs
+                # with the invariance test, not with the measurement. What this
+                # does is make the discrepancy visible per project instead of
+                # leaving it to be rediscovered on one deposit at a time.
+                if dom_body_vol[0] > 0:
+                    _bv = float(dom_body_vol[0])
+                    _blv = float(np.prod(np.asarray(bsz, float))) * int(len(ijk))
+                    dom_info["volume_m3"] = round(_bv, 1)
+                    dom_info["block_volume_m3"] = round(_blv, 1)
+                    dom_info["block_over_body"] = round(_blv / _bv, 2)
+                    # a body whose surface is not a watertight solid has no
+                    # volume, so the total is an undercount and the ratio above
+                    # is an upper bound rather than a measurement
+                    if dom_body_vol[1]:
+                        dom_info["bodies_without_a_solid"] = int(dom_body_vol[1])
+                    if dom_vol_how:
+                        dom_info["volume_from"] = dict(dom_vol_how)
             grids[el] = {"lo": lo, "bsz": bsz, "ijk": ijk, "gr": gr, "clen": clen,
                          "opts": {k: v for k, v in params.items() if k != "passes"},
                          # the passes travel beside opts rather than inside it:
@@ -3525,6 +3598,17 @@ def _index_entry(m, site_base):
     if (m.get("frame") or {}).get("lat0") is not None:
         e["center"] = [m["frame"]["lat0"], m["frame"]["lon0"]]
     return e
+
+
+def _restrict_distance(sdef):
+    """How far a high-grade composite may carry its own measured value.
+
+    Twice the style's halo: the halo is how far this kind of mineralisation is
+    carried between holes at all, and a bonanza shoot informing its own vein
+    needs that reach in both directions from the sample. 20 m where the style
+    says nothing -- short enough that the grade stays in its own structure."""
+    d = float((sdef or {}).get("halo_m") or 0.0) * 2.0
+    return d if d > 0 else 20.0
 
 
 def _page_model(path):

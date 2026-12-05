@@ -214,6 +214,198 @@ def _boundary_edges(faces):
     return e[cnt[inv.ravel()] == 1]
 
 
+def mesh_volume(V, F):
+    """The volume a closed triangulated surface encloses. Returns (m3, closed).
+
+    The divergence theorem: each triangle makes a tetrahedron with a reference
+    point and the signed volumes sum to the enclosed volume. It is exact for a
+    closed surface and MEANINGLESS for an open one -- an open sheet returns a
+    number that depends on where the reference point happens to sit, which is
+    the sort of plausible-looking wrong answer this file has been bitten by
+    before -- so closure is checked and reported rather than assumed.
+
+    The reference point is the mesh's own centroid, not the origin. Same answer
+    either way for a closed surface, but a deposit sits hundreds of thousands of
+    metres from a projected origin, and differencing numbers that large to
+    recover a thin vein's volume loses most of the precision to cancellation.
+    """
+    V = np.asarray(V, float)
+    F = np.asarray(F, np.int64)
+    if len(F) < 4 or len(V) < 4:
+        return 0.0, False
+    o = V.mean(0)
+    a, b, c = V[F[:, 0]] - o, V[F[:, 1]] - o, V[F[:, 2]] - o
+    vol = float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum()) / 6.0
+    return abs(vol), bool(_watertight(F))
+
+
+def orient_volume(V, F):
+    """The volume a closed surface encloses, whatever winding it arrived in.
+
+    mesh_volume is exact and unforgiving: it needs every face wound the same
+    way, and the vein builder does not deliver that. Its slabs are closed --
+    8,836 faces over 4,440 vertices, no open edges -- with a few hundred faces
+    inside out, and those subtract from the ones around them. Langis came back
+    as 32,979 m3 for a body an order of magnitude larger.
+
+    So the mesh is re-oriented first, the way any geometry library does it: two
+    faces sharing an edge agree when they traverse that edge in OPPOSITE
+    directions, which turns consistency into a flood fill over face adjacency.
+    Each connected shell is filled separately and its volume taken as a
+    magnitude, because a deposit is many separate veins and a shell that comes
+    out globally inside out would otherwise subtract itself from its neighbours.
+
+    Returns (volume_m3, how), where `how` counts the shells and the faces that
+    had to be flipped -- worth reporting, because a mesh needing flips is also
+    being rendered with some of its normals pointing into the rock.
+    """
+    V = np.asarray(V, float)
+    F = np.asarray(F, np.int64)
+    if len(F) < 4 or len(V) < 4:
+        return 0.0, None
+    nf = len(F)
+    e = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    fi = np.tile(np.arange(nf, dtype=np.int64), 3)
+    key, inv, cnt = np.unique(np.sort(e, axis=1), axis=0,
+                              return_inverse=True, return_counts=True)
+    inv = inv.ravel()
+    # only manifold edges (exactly two faces) can orient anything
+    order = np.argsort(inv, kind="stable")
+    inv_s, fi_s, e_s = inv[order], fi[order], e[order]
+    starts = np.searchsorted(inv_s, np.arange(len(key)))
+    pair = cnt == 2
+    if not pair.any():
+        return 0.0, None
+    st = starts[pair]
+    f1, f2 = fi_s[st], fi_s[st + 1]
+    # same traversal direction on a shared edge means one of them is inside out
+    same = (e_s[st][:, 0] == e_s[st + 1][:, 0]) & (e_s[st][:, 1] == e_s[st + 1][:, 1])
+    adj = [[] for _ in range(nf)]
+    for a, b, sm in zip(f1.tolist(), f2.tolist(), same.tolist()):
+        adj[a].append((b, sm))
+        adj[b].append((a, sm))
+    sign = np.zeros(nf, np.int8)
+    shells = flips = 0
+    total = 0.0
+    for seed in range(nf):
+        if sign[seed]:
+            continue
+        shells += 1
+        sign[seed] = 1
+        stack = [seed]
+        comp = [seed]
+        while stack:
+            f = stack.pop()
+            for g, sm in adj[f]:
+                want = -sign[f] if sm else sign[f]
+                if sign[g] == 0:
+                    sign[g] = want
+                    stack.append(g)
+                    comp.append(g)
+        comp = np.asarray(comp, np.int64)
+        fc = F[comp].copy()
+        bad = sign[comp] < 0
+        flips += int(bad.sum())
+        if bad.any():
+            fc[bad] = fc[bad][:, ::-1]
+        o = V[np.unique(fc)].mean(0)
+        a, b, c = V[fc[:, 0]] - o, V[fc[:, 1]] - o, V[fc[:, 2]] - o
+        total += abs(float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum()) / 6.0)
+    return total, {"shells": shells, "faces_flipped": flips}
+
+
+def _watertight(F):
+    """Is this triangle set a closed surface with every face wound the same way?
+
+    Closure alone is not enough and the difference is not academic: sheet_mesh
+    used to stitch its rim with the opposite winding to its own caps, which is
+    closed -- every edge used twice -- and still returns a third of the right
+    volume, because the inward-facing walls subtract what the caps added. A
+    400 x 300 x 3 m slab came back as 100 m3 instead of 360,000.
+
+    A consistently wound closed surface uses every edge exactly twice, once in
+    each direction. So: no edge used once (not closed) and no edge used twice
+    the same way (one of the two faces is inside out).
+    """
+    F = np.asarray(F, np.int64)
+    if len(F) < 4:
+        return False
+    e = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    _u, cnt = np.unique(np.sort(e, axis=1), axis=0, return_counts=True)
+    if (cnt != 2).any():
+        return False                       # an edge on one face, or on three
+    _d, dcnt = np.unique(e, axis=0, return_counts=True)
+    return not bool((dcnt != 1).any())     # the same edge twice the same way
+
+
+def sheet_volume(V, F, thick):
+    """A thin body's volume as the integral of its thickness over its own area.
+
+    The vein path does not build a slab. It builds a REFERENCE SURFACE through
+    the contacts and carries a thickness per node, so there is nothing for the
+    divergence theorem to integrate -- an open surface's "enclosed volume"
+    depends on where the reference point happens to sit, which is why
+    mesh_volume refuses it. A sheet with a thickness on it nevertheless has a
+    perfectly well-defined volume, and on a vein it is the only honest one:
+    sum over triangles of area x the mean thickness at its corners.
+
+    Returns None rather than a guess when the thickness does not describe these
+    vertices -- a thickness array of the wrong length silently paired with a
+    mesh would produce a plausible number from unrelated data.
+    """
+    if thick is None:
+        return None
+    V = np.asarray(V, float)
+    F = np.asarray(F, np.int64)
+    t = np.asarray(thick, float).ravel()
+    if not len(F) or len(t) != len(V):
+        return None
+    a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2.0
+    tf = (t[F[:, 0]] + t[F[:, 1]] + t[F[:, 2]]) / 3.0
+    v = float((area * tf).sum())
+    return v if np.isfinite(v) and v > 0 else None
+
+
+def _set_mesh(info, V, F, thick=None):
+    """Keep the body's surface, and its own volume while the surface is in hand.
+
+    The volume has to be taken HERE. model3d's `_keep_mesh` pops `_mesh`,
+    `_thick` and `_contacts` out of this dict, and reading one of them after
+    that has already cost a silent no-op once (the body bound never fired, and
+    an arm that never fires looks exactly like an arm that changes nothing).
+
+    `volume_m3` is the body's true volume, against which the block model's
+    `n_blocks x block_volume` is a rasterisation -- and the two differ by up to
+    3.3x on a narrow vein (scripts/blocksize_invariance.py). It is None, not a
+    guess, when the surface is not a watertight solid: an open or inside-out
+    mesh gives a number that means nothing, and a number that means nothing is
+    worse here than no number at all.
+    """
+    V = np.asarray(V, float)
+    F = np.asarray(F, np.int64)
+    info["_mesh"] = (V, F)
+    vol, solid = mesh_volume(V, F)
+    if solid:
+        info["volume_m3"] = round(vol, 1)
+        info["volume_from"] = "closed surface"
+    else:
+        # closed but mis-wound is the vein builder's ordinary output, and it is
+        # recoverable; genuinely open is not, and falls back to the sheet
+        ov, how = orient_volume(V, F)
+        if ov > 0 and how and not len(_boundary_edges(F)):
+            info["volume_m3"] = round(ov, 1)
+            info["volume_from"] = "closed surface, re-oriented"
+            info["volume_shells"] = int(how["shells"])
+            info["volume_faces_flipped"] = int(how["faces_flipped"])
+        else:
+            sv = sheet_volume(V, F, thick if thick is not None else info.get("_thick"))
+            info["volume_m3"] = round(sv, 1) if sv else None
+            info["volume_from"] = "sheet area x thickness" if sv else None
+    info["volume_solid"] = bool(solid)
+    return info
+
+
 def sheet_mesh(cent, faces, normal, thick):
     """A closed surface: the triangulated sheet offset to each half-thickness.
 
@@ -230,9 +422,15 @@ def sheet_mesh(cent, faces, normal, thick):
     T = [faces, faces[:, ::-1] + n]
     be = _boundary_edges(faces)
     if len(be):
+        # WOUND TO MATCH THE CAPS, which it was not. The top is `faces` and the
+        # bottom is `faces` reversed, so both face outward; the rim stitched as
+        # (a, b, b+n) faces INWARD, leaving a mesh that is closed and inside
+        # out along its own edge. Nothing noticed, because the only consumer was
+        # a renderer that lights both sides -- until a volume was taken over it
+        # and the walls subtracted what the caps had added. See _watertight.
         a, b = be[:, 0], be[:, 1]
-        T.append(np.stack([a, b, b + n], 1))
-        T.append(np.stack([a, b + n, a + n], 1))
+        T.append(np.stack([a, b + n, b], 1))
+        T.append(np.stack([a, a + n, b + n], 1))
     return V, np.vstack(T).astype(np.int64)
 
 
@@ -421,7 +619,7 @@ def _vein(segments, at, threshold, rot, aniso, reach, thickness, info,
         tv = np.asarray(out["thickness"], float)
         if len(tv):
             info["_thick"] = tv
-        info["_mesh"] = (np.asarray(out["v"], float), np.asarray(out["f"], np.int64))
+        _set_mesh(info, out["v"], out["f"])
         # The mining shape, beside the geological one. Two solids, not one with
         # a fudge factor: the vein is what the core measured, the stope is what
         # a machine would break, and a reader is entitled to see both.
@@ -550,7 +748,7 @@ def _describe(info, V, F, hw, fw, IMP):
         lab = IMP.components(F, len(V))
         order = np.argsort(lab, kind="stable")
         F2, lab = np.asarray(F)[order], lab[order]
-        info["_mesh"] = (V, F2)
+        _set_mesh(info, V, F2)
         info["_face_vein"] = lab.astype(np.int32)
         parts, cmid = [], []
         for k in np.unique(lab):
@@ -657,7 +855,7 @@ def _implicit(pts, g, hid, threshold, rot, aniso, reach, step, info,
                      "outside_samples": int(out["n_outside"]),
                      "contacts": int(out["n_contacts"]),
                      "triangles": int(len(F))})
-        info["_mesh"] = (V, F)
+        _set_mesh(info, V, F)
         if len(contacts):
             h = len(contacts) // 2
             info["_contacts"] = (contacts[:h], contacts[h:])
@@ -852,6 +1050,6 @@ def wireframe(pts, g, hid, threshold, rot=None, aniso=None, reach=120.0, step=8.
     if mesh is not None and len(mesh[1]):
         # under a private key: this is geometry, not something to serialise into
         # the page's info block, and model3d lifts it out before the JSON is written
-        info["_mesh"] = (np.asarray(mesh[0], float), np.asarray(mesh[1], np.int64))
+        _set_mesh(info, mesh[0], mesh[1])
         info["triangles"] = int(len(mesh[1]))
     return S, info
