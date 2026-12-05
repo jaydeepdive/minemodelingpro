@@ -3742,8 +3742,22 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
     # exists to prevent is silent: the runner kills the job, the commit step
     # never runs, and the night's work is thrown away. Set MMP_BUILD_BUDGET_S=0
     # for an unbounded local run.
+    # 1,500 s, NOT 2,100. The budget has to leave room for everything else in
+    # the job, and it did not. The nightly workflow runs closeology_sync, then
+    # a shard rebuild, then export, and only then this -- all inside one
+    # `timeout-minutes: 45`. A 2,100 s budget measured from the START OF THIS
+    # FUNCTION therefore overruns the job whenever the three steps ahead of it
+    # take more than ten minutes, and the runner kills the job before the
+    # commit step, which throws the night away exactly as the timeout used to.
+    # No gallery commit appeared on either of the two nights after the budget
+    # shipped, which is the symptom of precisely that.
+    #
+    # 25 minutes leaves 20 for the rest of the job and costs very little, now
+    # that the queue is ordered: the projects carrying new drilling are built
+    # in the first few minutes and the tail of the budget is only ever
+    # version catch-up, which resumes the following night.
     _b = os.environ.get("MMP_BUILD_BUDGET_S")
-    budget = float(_b) if _b not in (None, "") else 2100.0
+    budget = float(_b) if _b not in (None, "") else 1500.0
     t_start = time.time()
     partial = False
 
