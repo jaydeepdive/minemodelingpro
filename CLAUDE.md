@@ -4093,6 +4093,33 @@ Every piece of defensive work in `build_all` assumed failure arrives as an
 exception. The failure that actually mattered for six weeks arrived as a signal,
 and the first job of any such guard is to make the failure catchable at all.
 
+### How many other projects could do this, and a measurement I got wrong first
+
+16 projects span more than 40 km of modelled collars and 68 more than 20 km;
+the widest is maniitsoq-nexm at 42 x 68 km. Those are the rest of the risk set,
+and they are now covered by the two guards above rather than by luck. The 40 km
+outlier filter in `projects.py` is a RADIUS from the median collar, so a span up
+to 80 km passes it legitimately -- which is correct for a property and wrong for
+a block model at 5 m, and that gap is the real fault here. Modelling a 50 km
+compilation as one deposit is the "a property is not a deposit" problem the zone
+splitter exists for, taken past what it can absorb; **what would actually fix it
+is a block size derived from the body rather than from the report's parent
+block, or declining to model a footprint no deposit has.** Not built.
+
+**Correct the record before it is believed.** My first pass at this measured
+spans of 34 trillion metres and reported "corrupt coordinates" in 7 projects
+with 302 impossible collars -- and it was measuring holes the pipeline had
+already thrown away. `projects.py` sets `_ok` on a collar it placed and clears
+it for anything over 40 km from the median, and `build_project` reads
+`ds["holes"].values()` filtered on `_ok`. Measured on `_ok` collars only there
+are **zero** non-finite coordinates and nothing beyond 68 km. **Any measurement
+of a project's geometry has to filter on `_ok`, or it describes data no model
+ever saw.** (The one genuine defect in that filter: `math.hypot` on a non-finite
+coordinate is nan, and `nan > 40000` is False, so a non-finite collar would
+survive it. None exists in the corpus today, so this is a latent hole rather
+than a live fault -- worth closing with an explicit `isfinite` test when that
+code is next touched.)
+
 ## Reasonable backlog / ideas
 
 - Downhole surveys: supported end to end (drill_tables reads survey tables — hole/depth/azimuth/dip, plausibility-filtered; model3d desurveys by minimum curvature; the viewer draws curved paths). As of 2026-09-19 none of the 201 archived reports publish real survey tables, so holes are straight on collar az/dip until a report or feed supplies them.
