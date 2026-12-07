@@ -121,5 +121,97 @@ check("a run with nothing to do still carries its projects",
 check("an empty corpus is not an error",
       M.build_order([], d2, verbose=False), [])
 
+# ---- A NIGHT'S WORK MUST NOT HANG ON EVERY PAGE PARSING CLEANLY ------------
+# card_of and _index_entry were called unguarded in three places, so one
+# malformed page among 761 projects raised, build_all died, and the workflow's
+# commit step never ran -- throwing away pages already written to disk. These
+# checks drive build_all with those steps failing and assert it still returns.
+import types
+
+_real = {k: getattr(M, k) for k in
+         ("card_of", "_index_entry", "write_viewer", "write_thumb",
+          "_write_gallery", "build_project", "_hero_slug")}
+_assemble = M.P.assemble
+
+
+def fake_build_all(tmp, card_raises=False, gallery_raises=False,
+                   index_raises=False, n=3):
+    """build_all over a stub corpus, with chosen steps failing."""
+    slugs = ["p%d" % i for i in range(n)]
+    M.P.assemble = lambda verbose=True: [{"slug": sl, "sources": [{"id": "s"}]}
+                                         for sl in slugs]
+    M.build_project = lambda d, verbose=True, **kw: {
+        "slug": d["slug"], "model_version": M.MODEL_VERSION,
+        "sources": [{"id": "s"}], "counts": {"holes": 1, "intervals": 1, "blocks": 1},
+        "primary": "Au", "kinds": ["report"]}
+    M.write_viewer = lambda m, path: open(path, "w").write("<html></html>")
+    M.write_thumb = lambda m, path: open(path, "w").write("<svg/>")
+    M._hero_slug = lambda want, out_dir, index: None
+
+    def _card(m):
+        if card_raises:
+            raise ValueError("this page has no card in it")
+        return {"slug": m["slug"]}
+
+    def _idx(m, base):
+        if index_raises:
+            raise KeyError("releases")
+        return {"slug": m["slug"], "url": base + m["slug"], "releases": []}
+
+    def _gal(cards, path):
+        if gallery_raises:
+            raise RuntimeError("the gallery template blew up")
+        open(path, "w").write("<html>gallery</html>")
+
+    M.card_of, M._index_entry, M._write_gallery = _card, _idx, _gal
+    try:
+        return M.build_all(tmp, verbose=False)
+    finally:
+        for k, v in _real.items():
+            setattr(M, k, v)
+        M.P.assemble = _assemble
+
+
+d3 = tempfile.mkdtemp()
+got = fake_build_all(d3)
+check("the stub corpus builds three pages", len(got), 3)
+check("and its pages are on disk",
+      sorted(f for f in os.listdir(os.path.join(d3, "models")) if f.endswith(".html")),
+      ["p0.html", "p1.html", "p2.html"])
+
+d4 = tempfile.mkdtemp()
+try:
+    got = fake_build_all(d4, card_raises=True)
+    check("a page with no card does not fail the run", True, True)
+    check("the run still returns, with that page left out of the gallery",
+          len(got), 0)
+except Exception as e:
+    check("a page with no card does not fail the run", "raised %r" % e, True)
+check("AND ITS PAGE IS STILL ON DISK for the commit step to pick up",
+      os.path.exists(os.path.join(d4, "models", "p0.html")), True)
+
+d5 = tempfile.mkdtemp()
+try:
+    fake_build_all(d5, index_raises=True)
+    check("a page that cannot be indexed does not fail the run", True, True)
+except Exception as e:
+    check("a page that cannot be indexed does not fail the run", "raised %r" % e, True)
+check("and its page is kept",
+      os.path.exists(os.path.join(d5, "models", "p1.html")), True)
+
+d6 = tempfile.mkdtemp()
+try:
+    fake_build_all(d6, gallery_raises=True)
+    check("a gallery page that cannot be written does not fail the run", True, True)
+except Exception as e:
+    check("a gallery page that cannot be written does not fail the run",
+          "raised %r" % e, True)
+check("the model pages are kept even when the gallery is not rebuilt",
+      sorted(f for f in os.listdir(os.path.join(d6, "models")) if f.endswith(".html")),
+      ["p0.html", "p1.html", "p2.html"])
+# the index is written whole or not at all, never truncated
+check("a successful run writes models_index.json",
+      os.path.exists(os.path.join(d3, "models_index.json")), True)
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

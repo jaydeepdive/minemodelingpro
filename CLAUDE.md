@@ -3980,6 +3980,76 @@ restriction engages on about 2%**, and almost none of those also carry a filed
 statement. So this is a narrow intervention that the corpus cannot score, not a
 measured accuracy gain, and it should not be described as one.
 
+## The gallery build cannot lose a night any more (2026-12-07)
+
+Jordan: "if things are not being completed in the nightly runs we need to figure
+out a solution to that or the backlog is going to get extremely long."
+
+**Zero `site/` commits between 2026-10-25 and 2026-12-07.** The reuse-and-budget
+change of 12-03 did not fix it, which ruled out the explanation this file had
+settled on, so three separate causes were addressed rather than one.
+
+**1. What gets built first.** 761 projects, a 35-minute night: a run that cannot
+reach the end is the ordinary case, and in the order `assemble()` returned,
+every project past the cut-off waited however long its new drilling had sat
+there. A MODEL_VERSION bump makes all 761 stale at once, so that queue is the
+whole corpus. `build_order` sorts by WHY each project is stale -- sources
+changed, never built, behind this code (oldest page first), current -- and on
+the live corpus that is **36 with new sources, 186 never built, 539 behind
+v33**. The 36 carrying new drilling are now built in the first few minutes of
+every night. Ordering the whole corpus costs 1.4 s. `test_build_order.py`.
+
+**2. The budget has to leave room for the rest of the job.** The workflow runs
+`closeology_sync`, a shard rebuild and `export` before `build_all`, all inside
+one `timeout-minutes: 45`. A 2,100 s budget measured from the start of
+`build_all` therefore overruns the job whenever those three take more than ten
+minutes, and the runner kills the job before the commit step -- the exact
+failure the budget exists to prevent. **1,500 s**, leaving 20 minutes for the
+rest. Cheap now that the queue is ordered: the tail of the budget is only ever
+version catch-up, which resumes the next night.
+
+**3. And the one that best fits the evidence.** `card_of` and `_index_entry`
+were called **unguarded in three places** -- the reuse path, the carry-forward
+path after the budget, and the fresh build. One malformed page among 761
+projects raised, `build_all` died, and the workflow's commit step never ran, so
+pages already written to disk were thrown away on the way out. That is
+consistent with runs that **FAILED at 33 to 44 minutes rather than being
+cancelled at the 45-minute limit** -- a cancellation lands on the limit exactly;
+a failure lands wherever the fault is, and the budget break fires at about 35
+minutes and is immediately followed by a carry-forward pass over every page not
+reached.
+
+`_fold()` is now the single guarded place where a page becomes a gallery card
+and an index entry, and **every step after the per-project loop is wrapped**:
+the stale-page sweep, the gallery write, and the index dump (written whole via
+`json.dumps` then one `write`, never truncated halfway through a 761-project
+file, because Closeology's drill radar deep-links through it). A project that
+cannot be folded is named in the log, keeps its page, and is tried again the
+next night.
+
+`test_build_order.py` is 27 checks: it drives `build_all` over a stub corpus with
+`card_of`, `_index_entry` and `_write_gallery` each failing in turn, and asserts
+the run returns AND the model pages are still on disk for the commit step to
+pick up.
+
+**Per-project cost, measured properly.** `build_project` is 1 to 15 s on a
+sample of 40 (mean ~14 s including a 36 s outlier at 5 holes -- `prince`, worth
+a look), so a full catch-up is about 3 hours of compute, roughly 5 nights at 25
+minutes. New data no longer waits behind any of it. Earlier figures of 26 to
+61 s per project were `build_all(only=[slug])` re-running `assemble()` (24 s)
+on every call -- **time `build_project`, not `build_all`, or the measurement is
+mostly the corpus load.**
+
+### Still not known, and it needs the run log
+
+Whether the above is the actual cause. The GitHub API is unreachable from this
+container (proxy 403), `gh` is not authorised here and is not installed on the
+Mac, and extracting the token from the git remote is not something to do. So
+these are three well-founded fixes against one unobserved failure, and the test
+of them is whether a `site/` commit appears. **If one does not, read the run log
+first** -- `mmp-daily-build` in the Actions tab -- rather than shipping a fourth
+hypothesis.
+
 ## Reasonable backlog / ideas
 
 - Downhole surveys: supported end to end (drill_tables reads survey tables — hole/depth/azimuth/dip, plausibility-filtered; model3d desurveys by minimum curvature; the viewer draws curved paths). As of 2026-09-19 none of the 201 archived reports publish real survey tables, so holes are straight on collar az/dip until a report or feed supplies them.

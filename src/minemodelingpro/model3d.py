@@ -3761,6 +3761,32 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
     t_start = time.time()
     partial = False
 
+    def _fold(m_, slug_):
+        """Put one page into the gallery and the index. Never raise.
+
+        A NIGHT'S WORK USED TO HANG ON EVERY PAGE PARSING CLEANLY. card_of and
+        _index_entry were called unguarded in three places -- the reuse path, the
+        carry-forward path after the budget, and the fresh build -- so one
+        malformed page anywhere in 761 projects raised, build_all died, and the
+        workflow's commit step never ran. The pages were already written to
+        disk; the run threw them away on the way out. That is the same failure
+        as the original timeout wearing different clothes, and it is consistent
+        with runs that FAILED at 33 to 44 minutes rather than being cancelled at
+        the 45-minute limit.
+
+        A project that cannot be folded is left out of this gallery build and
+        said out loud. Its page stays on disk and the next run tries again.
+        """
+        try:
+            cards.append(card_of(m_))
+            index.append(_index_entry(m_, site_base))
+            return True
+        except Exception as ex:
+            if verbose:
+                print("[model3d] %s: kept its page, left out of the gallery: %s"
+                      % (slug_, str(ex)[:90]), flush=True)
+            return False
+
     def _reuse(ds_):
         """That project's existing page, if it is current for this code and inputs."""
         pg_ = os.path.join(out_dir, ds_["slug"] + ".html")
@@ -3780,7 +3806,7 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
                 m_ = _reuse(rest)
                 if m_:
                     built.add(rest["slug"] + ".html"); built.add(rest["slug"] + ".svg")
-                    cards.append(card_of(m_)); index.append(_index_entry(m_, site_base))
+                    _fold(m_, rest["slug"])
                 else:
                     pg_ = os.path.join(out_dir, rest["slug"] + ".html")
                     if os.path.exists(pg_):
@@ -3788,8 +3814,7 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
                         built.add(rest["slug"] + ".svg")
                         mm = _page_model(pg_)
                         if mm:
-                            cards.append(card_of(mm))
-                            index.append(_index_entry(mm, site_base))
+                            _fold(mm, rest["slug"])
             if verbose:
                 print("[model3d] budget of %.0fs reached after %d of %d projects — "
                       "committing progress, the next run resumes"
@@ -3799,7 +3824,7 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
             m = _reuse(ds)
             if m:
                 built.add(ds["slug"] + ".html"); built.add(ds["slug"] + ".svg")
-                cards.append(card_of(m)); index.append(_index_entry(m, site_base))
+                _fold(m, ds["slug"])
                 continue
         if resume_after:
             pg = os.path.join(out_dir, ds["slug"] + ".html")
@@ -3817,8 +3842,7 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
                 if m:
                     built.add(ds["slug"] + ".html")
                     built.add(ds["slug"] + ".svg")
-                    cards.append(card_of(m))
-                    index.append(_index_entry(m, site_base))
+                    _fold(m, ds["slug"])
                     continue
         try:
             m = build_project(ds, verbose=verbose)
@@ -3831,8 +3855,7 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
         built.add(slug + ".html")
         write_thumb(m, os.path.join(out_dir, slug + ".svg"))
         built.add(slug + ".svg")
-        cards.append(card_of(m))
-        index.append(_index_entry(m, site_base))
+        _fold(m, slug)
         if verbose:
             print(f"[model3d] {slug}: {m['counts']['holes']}h {m['counts']['intervals']}iv "
                   f"{m['counts']['blocks']}blk {m['primary']} kinds={m.get('kinds')} terrain={'y' if m.get('terrain') else 'n'}")
@@ -3842,8 +3865,20 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
     if not only and not partial:
         for f in os.listdir(out_dir):
             if f.endswith((".html", ".svg")) and f not in built and not f.startswith("_"):
-                os.remove(os.path.join(out_dir, f))      # stale model pages (keep _shell.html)
-    _write_gallery(cards, os.path.join(site_dir, "models.html"))
+                try:
+                    os.remove(os.path.join(out_dir, f))  # stale model pages (keep _shell.html)
+                except OSError:
+                    pass                                 # a page we cannot sweep is not a reason to lose the run
+    # EVERY STEP FROM HERE ON IS GUARDED, because every page is already written
+    # and the only thing left to lose is the night. If the gallery or the index
+    # cannot be rebuilt, say so and return: the workflow's commit step then runs
+    # and the pages reach the site, with the previous gallery still in place.
+    try:
+        _write_gallery(cards, os.path.join(site_dir, "models.html"))
+    except Exception as ex:
+        if verbose:
+            print("[model3d] gallery page not rebuilt, pages kept: %s"
+                  % str(ex)[:120], flush=True)
     # the landing page shows one real model; keep it in step with the build
     hero = _hero_slug(os.environ.get("MMP_HERO_SLUG", "murray-brook"), out_dir, index)
     if not only and hero and os.path.exists(os.path.join(out_dir, hero + ".html")):
@@ -3855,13 +3890,23 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
             if verbose:
                 print(f"[model3d] hero: {str(ex)[:120]}")
     by_release = {}
-    for e in index:
-        for u in e.get("releases") or []:
-            by_release[u] = e["url"]
-    if not only:
-        json.dump({"generated": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"),
-                   "site": site_base, "count": len(index), "models": index, "by_release": by_release},
-                  open(os.path.join(site_dir, "models_index.json"), "w"), separators=(",", ":"))
+    try:
+        for e in index:
+            for u in e.get("releases") or []:
+                by_release[u] = e["url"]
+        if not only:
+            # Closeology's drill radar deep-links through this file, so it is
+            # written whole or not at all rather than truncated by a fault
+            # halfway through a 761-project dump.
+            _blob = json.dumps({"generated": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"),
+                                "site": site_base, "count": len(index), "models": index,
+                                "by_release": by_release}, separators=(",", ":"))
+            with open(os.path.join(site_dir, "models_index.json"), "w") as _fh:
+                _fh.write(_blob)
+    except Exception as ex:
+        if verbose:
+            print("[model3d] models_index.json not rewritten, pages kept: %s"
+                  % str(ex)[:120], flush=True)
     if verbose:
         print(f"[model3d] built {len(cards)} project model(s); {len(by_release)} release links")
     return cards
