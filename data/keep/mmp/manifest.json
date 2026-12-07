@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-06T15:38:39Z",
+  "generated": "2026-12-07T19:03:31Z",
   "max_bytes": 94371840,
   "tables": {
     "collars": [
@@ -560,6 +560,12 @@
         "source": "ni43101:9ca0934c0633add5",
         "rows": 25,
         "bytes": 10918
+      },
+      {
+        "file": "mmp/deposit_model/ni43101__b6f0a862566c7c39.parquet",
+        "source": "ni43101:b6f0a862566c7c39",
+        "rows": 6,
+        "bytes": 10037
       },
       {
         "file": "mmp/deposit_model/sedar__ADY-2026-09-11-technical-report-ni-43-101-english-8e43.pdf.parquet",
@@ -1124,12 +1130,6 @@
         "source": "ni43101:a2e880dbedadeb9f",
         "rows": 17,
         "bytes": 10473
-      },
-      {
-        "file": "mmp/deposit_model/ni43101__b6f0a862566c7c39.parquet",
-        "source": "ni43101:b6f0a862566c7c39",
-        "rows": 6,
-        "bytes": 10037
       },
       {
         "file": "mmp/deposit_model/ni43101__e671e335443969fb.parquet",
