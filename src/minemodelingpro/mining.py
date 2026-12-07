@@ -51,7 +51,40 @@ def _grid(ijk, shape=None):
 # project page is indistinguishable from "the model will not load". Only the three
 # arrays connected-component labelling genuinely needs are dense now; everything
 # else is computed on the sparse block list.
-LATTICE_MAX_CELLS = 40_000_000
+# 40 million was too permissive and let the worst case through. sudbury-area-wm
+# spans 63 x 53 km, and at a 5 m block its lattice is about 32 million cells --
+# UNDER the old cap, and still fatal: a bool lattice is only 32 MB, but
+# binary_fill_holes and label each want their own typed copy, and something on
+# the way out asks for a (31,979,772, 2) float64, which is 488 MB on its own.
+# The cell count was never the cost; the number of arrays of that many cells is.
+#
+# 8 million keeps the labelling pipeline inside a few hundred megabytes, which
+# is what a 1 GB modeller can actually spend. A lattice past it declines, and
+# declining is right: a body needing 8 million cells at its own block size is a
+# regional compilation rather than a mine plan, and a stope outline over 63 km
+# of basin would be a drawing, not a mining scenario.
+LATTICE_MAX_CELLS = 8_000_000
+
+
+def lattice_ok(dims):
+    """Is a dense lattice of this shape something the modeller can hold?
+
+    Every dense step here allocates ONE ARRAY PER CELL and several of them at
+    once, so the cell count is only the unit of cost; the multiplier is how many
+    copies the pipeline wants. 32 million cells is a 32 MB bool lattice and a
+    976 MB (cells, 4) float64 on the way out of the same function.
+
+    `stopes` has asked this since the OOM that took the modeller out; `pit_shell`
+    and `ground_from_collars` did NOT, and that is how sudbury-area-wm -- 230
+    collars over 63 x 53 km at a 5 m block -- reached a 32 million cell lattice
+    and killed the whole nightly build with a SIGKILL that no try/except can see.
+    A dense lattice is now asked for in one place, and all three ask.
+    """
+    try:
+        a, b, c = (int(v) for v in dims)
+    except (TypeError, ValueError):
+        return False
+    return a > 0 and b > 0 and c > 0 and (a * b * c) <= LATTICE_MAX_CELLS
 
 
 def stopes(ijk, grade, block, cutoff, min_m3=MIN_STOPE_M3,
@@ -75,7 +108,7 @@ def stopes(ijk, grade, block, cutoff, min_m3=MIN_STOPE_M3,
     if not len(ijk):
         return np.zeros(0, np.int32), []
     dims = tuple(int(v) for v in (ijk.max(0) + 1))
-    if dims[0] * dims[1] * dims[2] > LATTICE_MAX_CELLS:
+    if not lattice_ok(dims):
         # a lattice this size cannot be labelled inside the modeller's memory, and
         # being killed is worse than declining
         return np.zeros(len(ijk), np.int32), []
@@ -195,6 +228,12 @@ def pit_shell(ijk, grade, block, origin, cutoff, surface_z,
     if not len(ijk):
         return np.zeros(0, bool), {}
     dims = tuple(int(v) for v in (ijk.max(0) + 1))
+    if not lattice_ok(dims):
+        # a pit over a lattice this size is not a mine plan: sudbury-area-wm
+        # would need a nested pass over 135 million columns to find its ground
+        # before allocating anything. Declining is the answer, and before this
+        # test existed there was no answer at all -- the process was killed.
+        return np.zeros(len(ijk), bool), {}
     ni, nj, nk = dims
     I, J, K = ijk[:, 0], ijk[:, 1], ijk[:, 2]
 
@@ -277,8 +316,11 @@ def ground_from_collars(holes, origin, block, dims, k=4, power=2.0):
     lattice at once: a pit needs a ground surface at every column it touches, and
     a quarter of a million scalar calls is not the way to get one.
 
-    Returns an (ni, nj) array, NaN where no collar is near enough to answer.
+    Returns an (ni, nj) array, NaN where no collar is near enough to answer, or
+    None when the lattice is too large to hold one (see `lattice_ok`).
     """
+    if not lattice_ok(dims):
+        return None
     xy, z = [], []
     for h in holes or []:
         try:

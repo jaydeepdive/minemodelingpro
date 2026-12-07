@@ -4040,15 +4040,58 @@ minutes. New data no longer waits behind any of it. Earlier figures of 26 to
 on every call -- **time `build_project`, not `build_all`, or the measurement is
 mostly the corpus load.**
 
-### Still not known, and it needs the run log
+### And then the actual cause, found without the run log
 
-Whether the above is the actual cause. The GitHub API is unreachable from this
-container (proxy 403), `gh` is not authorised here and is not installed on the
-Mac, and extracting the token from the git remote is not something to do. So
-these are three well-founded fixes against one unobserved failure, and the test
-of them is whether a `site/` commit appears. **If one does not, read the run log
-first** -- `mmp-daily-build` in the Actions tab -- rather than shipping a fourth
-hypothesis.
+The three fixes above are all real and none of them was the cause. **One
+project was killing the entire nightly build, every night, with a SIGKILL.**
+
+`sudbury-area-wm` is 230 located collars scattered over **63 x 53 km** of the
+Sudbury basin -- a regional compilation, not a deposit -- carrying a 6 x 5 x 5 m
+block size lifted from a report. `mining.py` builds a dense lattice over that
+footprint: about 32 million cells. Memory climbs from 1 GB past 5 GB and the
+kernel kills the process.
+
+**An OOM kill is uncatchable.** There is no exception, no traceback, no
+`except` that can see it and no process left to run one. Every guard in
+`build_all` -- the per-project try/except, `_fold`, the budget, the time cap --
+is powerless, because the interpreter is gone. The workflow step fails, the
+commit step never runs, and the night's pages are thrown away. **A run that
+FAILS at 33 to 44 minutes instead of being cancelled at the 45-minute limit is
+exactly this signature**, landing wherever that one project sits in the order,
+and it is why the 12-03 reuse-and-budget change changed nothing.
+
+How it was found, which is worth keeping: a `faulthandler` stack dump returned
+nothing and the shell reported **exit 137**, which is SIGKILL. Setting
+`RLIMIT_AS` to 3 GB then turned the kill into a `MemoryError` **with a
+traceback** -- "Unable to allocate 488. MiB for an array with shape
+(31979772, 2)" -- and the project BUILT, because the mining step is already
+inside a try/except. The diagnostic was the fix.
+
+**1. `model3d.cap_address_space()`**, called at the top of `build_all`. An
+address-space ceiling at 72% of what the container reports, so a runaway
+allocation raises `MemoryError` where the per-project guard can catch it. It is
+**not a memory budget and must never behave like one** -- it is a backstop set
+well above anything a legitimate build needs (the heaviest peaks near 1 GB) and
+below the kernel's own trigger. `MMP_MEM_CAP=0` off, `MMP_MEM_CAP=<MB>` explicit.
+
+**2. `mining.lattice_ok(dims)`**, asked by all three dense entry points.
+`LATTICE_MAX_CELLS` was **40 million, which let the worst case straight
+through** -- 32 million cells is under that cap and still fatal, because the
+cell count was never the cost: a bool lattice is 32 MB, while
+`binary_fill_holes` and `label` each want a typed copy and something on the way
+out asks for a (31,979,772, 4) float64, 976 MB on its own. Now 8 million. And
+`stopes` had been asking since the last OOM while **`pit_shell` and
+`ground_from_collars` never had** -- `pit_shell` would have run a nested pass
+over 135 million columns before allocating anything.
+
+Measured, with both in place: `sudbury-area-wm` builds in **74 s** -- 202 holes,
+261 intervals, 24,348 blocks, a page on disk -- with one line in the log saying
+the mining scenario declined. Five projects including it build in 125 s.
+
+**The lesson, and it is new to this file: a guard can only catch what raises.**
+Every piece of defensive work in `build_all` assumed failure arrives as an
+exception. The failure that actually mattered for six weeks arrived as a signal,
+and the first job of any such guard is to make the failure catchable at all.
 
 ## Reasonable backlog / ideas
 

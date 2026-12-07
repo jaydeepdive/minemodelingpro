@@ -24,6 +24,7 @@ Grades are for visualisation, not a mineral resource estimate.
 """
 import os
 import sys
+import threading
 import re
 import time
 import io
@@ -3600,6 +3601,109 @@ def _index_entry(m, site_base):
     return e
 
 
+def cap_address_space(share=0.72, verbose=True):
+    """Make a runaway allocation a catchable error instead of a killed process.
+
+    SIX WEEKS OF NO GALLERY CAME DOWN TO THIS. `sudbury-area-wm` is 230 collars
+    scattered over 63 x 53 km of the Sudbury basin -- a regional compilation,
+    not a deposit -- carrying a 6 x 5 x 5 m block size out of a report, and
+    mining.py builds a lattice over that footprint. The allocations cascade past
+    5 GB and the KERNEL kills the process: SIGKILL, uncatchable, no traceback,
+    no exit code worth reading. Every guard in build_all is powerless against
+    it, because there is no exception to catch and no process left to catch it
+    -- the workflow step fails, the commit step never runs, and the night's
+    pages are thrown away. A run that FAILS at 33 to 44 minutes instead of being
+    cancelled at the 45-minute limit is exactly this, landing wherever that one
+    project happens to sit in the order.
+
+    An address-space ceiling turns it into a MemoryError, which numpy raises,
+    the per-project try/except catches, and the build survives. Measured on that
+    project with a 3 GB ceiling: "Unable to allocate 488. MiB for an array with
+    shape (31979772, 2)", the mining step declined itself, AND THE PROJECT
+    BUILT -- the whole model, page and all, from a build that otherwise takes
+    the entire run down with it.
+
+    The share is deliberately loose. This is not a memory budget and must never
+    behave like one: it is a backstop against the pathological case, so it has
+    to sit well above anything a legitimate project needs (the heaviest measured
+    build peaks at about 1 GB) while staying below the kernel's own trigger.
+    MMP_MEM_CAP=0 switches it off; MMP_MEM_CAP=<MB> sets it outright.
+    """
+    try:
+        import resource
+    except ImportError:
+        return None                      # not a POSIX host; nothing to do
+    env = os.environ.get("MMP_MEM_CAP")
+    if env not in (None, ""):
+        try:
+            mb = float(env)
+        except ValueError:
+            return None
+        if mb <= 0:
+            return None                  # explicitly off
+        want = int(mb * 1e6)
+    else:
+        want = int(mem_budget_mb() * 1e6 * float(share))
+    if want < 512e6:
+        return None                      # too small to be anything but a trap
+    try:
+        soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+        if hard != resource.RLIM_INFINITY:
+            want = min(want, hard)
+        if soft != resource.RLIM_INFINITY and soft <= want:
+            return None                  # something already holds a tighter limit
+        resource.setrlimit(resource.RLIMIT_AS, (want, hard))
+    except (ValueError, OSError):
+        return None
+    if verbose:
+        print("[model3d] address space capped at %.1f GB, so a runaway project "
+              "is skipped rather than killing the run" % (want / 1e9), flush=True)
+    return want
+
+
+# No single project may spend the night. The budget is checked BETWEEN projects,
+# so it cannot protect a run from one project that takes longer than the whole
+# remaining allowance: sudbury-area-wm (305 holes) runs past nine minutes, and a
+# project that starts at minute 34 and runs twelve is a job killed at its
+# 45-minute limit with the commit step never reached -- which is what a run that
+# FAILS at 33 to 44 minutes rather than being cancelled at 45 looks like.
+#
+# 300 s is twenty times the measured mean (about 14 s over a sample of 40), so it
+# drops nothing ordinary. A project that exceeds it is named in the log and tried
+# again the next night; it needs looking at, not waiting for.
+PROJECT_CAP_S = 300.0
+
+
+def with_time_cap(fn, seconds, *a, **kw):
+    """Run fn, raising TimeoutError if it outstays its welcome.
+
+    SIGALRM, so it interrupts work already in progress rather than checking a
+    clock between steps -- the distinction that matters here, since the thing
+    being bounded is one long call. Unavailable off the main thread and on
+    platforms without it, where this degrades to running fn uncapped: bounding
+    the night is a nice-to-have in a local run and the point of it is CI, which
+    is Linux on the main thread.
+    """
+    try:
+        import signal
+    except ImportError:
+        return fn(*a, **kw)
+    if not hasattr(signal, "SIGALRM") or threading.current_thread() is not threading.main_thread():
+        return fn(*a, **kw)
+    secs = max(1, int(seconds))
+
+    def _fire(_sig, _frm):
+        raise TimeoutError("gave up after %d s" % secs)
+
+    old = signal.signal(signal.SIGALRM, _fire)
+    signal.alarm(secs)
+    try:
+        return fn(*a, **kw)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+
+
 def _restrict_distance(sdef):
     """How far a high-grade composite may carry its own measured value.
 
@@ -3715,6 +3819,7 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
     the index are assembled from every page present either way."""
     out_dir = os.path.join(site_dir, "models")
     os.makedirs(out_dir, exist_ok=True)
+    cap_address_space(verbose=verbose)
     site_base = os.environ.get("MMP_SITE_URL", "https://jaydeepdive.github.io/minemodelingpro/")
     if not site_base.endswith("/"):
         site_base += "/"
@@ -3844,8 +3949,19 @@ def build_all(site_dir="site", only=None, verbose=True, resume_after=None):
                     built.add(ds["slug"] + ".svg")
                     _fold(m, ds["slug"])
                     continue
+        # capped at the project limit, and never at more than the budget has
+        # left, so the run cannot overrun the job inside a single project
+        _cap = PROJECT_CAP_S
+        _env_cap = os.environ.get("MMP_PROJECT_CAP_S")
+        if _env_cap not in (None, ""):
+            _cap = float(_env_cap)
+        if budget and _cap:
+            _cap = min(_cap, max(30.0, budget - (time.time() - t_start)))
         try:
-            m = build_project(ds, verbose=verbose)
+            if _cap:
+                m = with_time_cap(build_project, _cap, ds, verbose=verbose)
+            else:
+                m = build_project(ds, verbose=verbose)
         except Exception as ex:
             if verbose:
                 print(f"[model3d] skip {ds['slug']}: {str(ex)[:100]}")

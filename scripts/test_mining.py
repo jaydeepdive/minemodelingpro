@@ -143,8 +143,29 @@ _huge = np.array([[0, 0, 0], [4000, 4000, 4000]], np.int64)
 _lab2, _st2 = MN.stopes(_huge, np.array([50.0, 50.0]), BLK, cutoff=1.0)
 check("a lattice too large to label is declined, not attempted",
       _st2 == [] and len(_lab2) == 2, str(_st2))
+# The ceiling is a real number, large enough to label an ordinary deposit and
+# small enough that the labelling pipeline's several arrays per cell stay inside
+# a 1 GB modeller. It was 40 million, which let the worst case straight through:
+# sudbury-area-wm's lattice is about 32 million cells -- UNDER that cap -- and
+# the (cells, 4) float64 on the way out is 976 MB on its own.
 check("the ceiling is stated rather than hidden",
-      MN.LATTICE_MAX_CELLS >= 10_000_000, str(MN.LATTICE_MAX_CELLS))
+      1_000_000 <= MN.LATTICE_MAX_CELLS <= 16_000_000, str(MN.LATTICE_MAX_CELLS))
+
+# ALL THREE DENSE ENTRY POINTS ASK. stopes has asked since the OOM that took the
+# modeller out; pit_shell and ground_from_collars did not, which is how a 63 x
+# 53 km regional compilation reached a 32 million cell lattice and killed the
+# nightly build with a SIGKILL no try/except can see.
+_big = (12_659, 10_686, 92)
+check("lattice_ok accepts an ordinary deposit", MN.lattice_ok((120, 140, 60)) is True)
+check("lattice_ok refuses a basin-sized lattice", MN.lattice_ok(_big) is False)
+check("lattice_ok refuses a degenerate shape", MN.lattice_ok((0, 10, 10)) is False)
+check("lattice_ok refuses nonsense rather than raising", MN.lattice_ok(None) is False)
+_ins, _pst = MN.pit_shell(_huge, np.array([50.0, 50.0]), BLK, (0.0, 0.0, 0.0),
+                          cutoff=1.0, surface_z=lambda x, y: 0.0)
+check("pit_shell declines a lattice it cannot hold, rather than being killed",
+      _pst == {} and len(_ins) == 2, str(_pst))
+check("ground_from_collars declines one too, with None rather than a part answer",
+      MN.ground_from_collars([], (0.0, 0.0, 0.0), BLK, _big) is None)
 
 print("\n%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

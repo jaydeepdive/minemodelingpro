@@ -213,5 +213,70 @@ check("the model pages are kept even when the gallery is not rebuilt",
 check("a successful run writes models_index.json",
       os.path.exists(os.path.join(d3, "models_index.json")), True)
 
+# ---- NO SINGLE PROJECT MAY SPEND THE NIGHT ---------------------------------
+# The budget is checked between projects, so it cannot protect a run from one
+# project that outlasts the whole remaining allowance. sudbury-area-wm (305
+# holes) runs past nine minutes; starting it at minute 34 of a 45-minute job
+# means the commit step is never reached.
+import time as _t
+
+t0 = _t.time()
+try:
+    M.with_time_cap(lambda: _t.sleep(5), 1)
+    check("a call that outstays its cap is interrupted", "returned", "TimeoutError")
+except TimeoutError:
+    check("a call that outstays its cap is interrupted", True, True)
+check("and is interrupted promptly, not after it finishes", _t.time() - t0 < 3.5, True)
+check("a call inside its cap is untouched",
+      M.with_time_cap(lambda: "done", 30), "done")
+check("the cap returns the function's own value",
+      M.with_time_cap(lambda x, y=2: x * y, 30, 21), 42)
+# the alarm must be cleared, or a later unrelated call inherits it
+M.with_time_cap(lambda: _t.sleep(0.1), 2)
+_t.sleep(0.3)
+check("the alarm does not leak into later work",
+      M.with_time_cap(lambda: "still here", 30), "still here")
+
+
+def slow_build_all(tmp, secs, cap):
+    """build_all where every project takes `secs`, with the cap set to `cap`."""
+    M.P.assemble = lambda verbose=True: [{"slug": "s%d" % i, "sources": [{"id": "x"}]}
+                                         for i in range(3)]
+
+    def _slow(d, verbose=True, **kw):
+        _t.sleep(secs)
+        return {"slug": d["slug"], "model_version": M.MODEL_VERSION,
+                "sources": [{"id": "x"}], "counts": {"holes": 1, "intervals": 1, "blocks": 1},
+                "primary": "Au", "kinds": ["report"]}
+
+    M.build_project = _slow
+    M.write_viewer = lambda m, path: open(path, "w").write("<html></html>")
+    M.write_thumb = lambda m, path: open(path, "w").write("<svg/>")
+    M._hero_slug = lambda want, out_dir, index: None
+    M.card_of = lambda m: {"slug": m["slug"]}
+    M._index_entry = lambda m, base: {"slug": m["slug"], "url": base, "releases": []}
+    M._write_gallery = lambda cards, path: open(path, "w").write("<html/>")
+    os.environ["MMP_PROJECT_CAP_S"] = str(cap)
+    try:
+        return M.build_all(tmp, verbose=False)
+    finally:
+        os.environ.pop("MMP_PROJECT_CAP_S", None)
+        for k, v in _real.items():
+            setattr(M, k, v)
+        M.P.assemble = _assemble
+
+
+d7 = tempfile.mkdtemp()
+t0 = _t.time()
+got = slow_build_all(d7, secs=4, cap=1)
+check("a project that outlasts its cap is skipped, not fatal", len(got), 0)
+check("and the run does not sit through all three of them", _t.time() - t0 < 10, True)
+check("the run still finishes and writes its gallery",
+      os.path.exists(os.path.join(d7, "models.html")), True)
+
+d8 = tempfile.mkdtemp()
+check("a project inside its cap is built normally",
+      len(slow_build_all(d8, secs=0.1, cap=30)), 3)
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)
