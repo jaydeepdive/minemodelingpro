@@ -1693,5 +1693,20 @@
   "size_kb": 8457,
   "collected": "2026-12-05T00:57:47Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_ACM-2026-12-04-amended-restated-technical-report-ni-43-101-english-b4e2.pdf"
+ },
+ {
+  "file": "ceo_MGCH-2026-12-07-technical-report-ni-43-101-english-311b.pdf",
+  "filing_ref": "MGCH-2026-12-07-technical-report-ni-43-101-english-311b.pdf",
+  "company": "MGCH",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-07",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/MGCH-2026-12-07-technical-report-ni-43-101-english-311b.pdf",
+  "source": "ceo.ca",
+  "size_kb": 2368,
+  "collected": "2026-12-07T21:52:08Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_MGCH-2026-12-07-technical-report-ni-43-101-english-311b.pdf"
  }
 ]
