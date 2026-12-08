@@ -189,6 +189,12 @@ button.mini:hover{background:var(--chip)}
    so the open panel docks to the right and the controls shrink. */
 @media (max-height:560px) and (orientation:landscape){
   #leftcol{display:contents}
+  /* #leftcol>.panel is an id rule, so it beats the .panel rule below on every
+     property that is not !important — including `position`. A static panel has
+     no z-index, so its sheet and its label text paint UNDER the fixed canvas
+     and all that survives is the switch pills, which are position:relative.
+     That is the whole control bar gone. Restore it at the same specificity. */
+  #leftcol>.panel{position:fixed;max-height:none}
   :root{--bar:40px}
   #bar .ttl span{display:none}
   .panel{left:auto!important;right:8px!important;width:300px!important;max-width:46vw;
@@ -216,6 +222,7 @@ button.mini:hover{background:var(--chip)}
 #mtools{display:none}
 @media (max-width:760px){
   #leftcol{display:contents}
+  #leftcol>.panel{position:fixed;max-height:58vh}   /* see the note above */
   :root{--bar:48px}
   #bar .brand{display:none}
   #bar .ttl b{font-size:14.5px}
@@ -256,14 +263,15 @@ button.mini:hover{background:var(--chip)}
       <label class="tg"><input type="checkbox" id="L-trace" checked>Drill traces &amp; collars</label>
       <label class="tg" title="Only blocks at or above the cut-off slider are drawn — which is why this layer looks patchier than the deposit shape beside it"><input type="checkbox" id="L-blocks" checked>Block model <span style="color:var(--mut);font-weight:400">(above cut-off)</span><small id="blk-note"></small></label>
       <label class="tg"><input type="checkbox" id="L-body">Deposit shape<small id="body-note"></small></label>
+      <label class="tg" id="cont-row" style="display:none;padding-left:18px" title="The hangingwall and footwall the surface is fitted through: two points per intercept. Where there are none, the surface is interpolated."><input type="checkbox" id="L-contacts" checked>Contact points</label>
       <label class="tg" id="zlab-row" style="display:none;padding-left:18px"><input type="checkbox" id="L-zlabels">Name each body</label>
       <label class="tg"><input type="checkbox" id="L-terrain">Terrain<small id="ter-note"></small></label>
       <label class="tg"><input type="checkbox" id="L-labels">Hole labels</label>
       <details class="more"><summary>Opacity</summary>
         <div class="rng"><div class="row"><span>Blocks</span><span class="v" id="blk-op-v">35%</span></div>
           <input type="range" id="blk-op" min="10" max="100" value="35"></div>
-        <div class="rng" id="body-op-row" style="display:none"><div class="row"><span>Deposit shape</span><span class="v" id="body-op-v">18%</span></div>
-          <input type="range" id="body-op" min="4" max="60" value="18"></div>
+        <div class="rng" id="body-op-row" style="display:none"><div class="row"><span>Deposit shape</span><span class="v" id="body-op-v">60%</span></div>
+          <input type="range" id="body-op" min="10" max="100" value="60"></div>
         <div class="rng" id="ter-op-row"><div class="row"><span>Terrain</span><span class="v" id="ter-op-v">45%</span></div>
           <input type="range" id="ter-op" min="10" max="100" value="45"></div>
       </details>
@@ -297,6 +305,7 @@ button.mini:hover{background:var(--chip)}
   <div class="pbody">
     <div class="sec">
       <div class="chips" id="zones"></div>
+      <div class="sec" id="veinrow" style="display:none;margin-top:6px"></div>
       <div id="zonebox"></div>
       <p class="note">The totals elsewhere are the whole project. Pick one to see what it holds and look at it on its own.</p>
     </div>
@@ -345,6 +354,7 @@ button.mini:hover{background:var(--chip)}
         <div><b id="g-g">–</b><span>Grade</span></div>
         <div class="hl"><b id="g-c">–</b><span id="g-cu">Contained</span></div>
       </div>
+      <div id="shape-split" style="display:none;margin:8px 0 2px;font-size:12px"></div>
       <svg class="gt" id="gtchart" viewBox="0 0 300 110" preserveAspectRatio="none"></svg>
       <div id="cmp"></div>
     </div>
