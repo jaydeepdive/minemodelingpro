@@ -1738,5 +1738,20 @@
   "size_kb": 4336,
   "collected": "2026-12-12T11:03:48Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_RUU-2026-12-11-technical-report-ni-43-101-english-9c4e.pdf"
+ },
+ {
+  "file": "ceo_APGO-2026-12-14-technical-report-ni-43-101-english-d85b.pdf",
+  "filing_ref": "APGO-2026-12-14-technical-report-ni-43-101-english-d85b.pdf",
+  "company": "APGO",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-14",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/APGO-2026-12-14-technical-report-ni-43-101-english-d85b.pdf",
+  "source": "ceo.ca",
+  "size_kb": 16235,
+  "collected": "2026-12-15T05:03:57Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_APGO-2026-12-14-technical-report-ni-43-101-english-d85b.pdf"
  }
 ]
