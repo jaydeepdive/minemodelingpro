@@ -1768,5 +1768,20 @@
   "size_kb": 6484,
   "collected": "2026-12-17T02:23:58Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_LI-2026-12-16-technical-report-ni-43-101-english-953b.pdf"
+ },
+ {
+  "file": "ceo_KRY-2026-12-17-technical-report-ni-43-101-english-56ff.pdf",
+  "filing_ref": "KRY-2026-12-17-technical-report-ni-43-101-english-56ff.pdf",
+  "company": "KRY",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-17",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/KRY-2026-12-17-technical-report-ni-43-101-english-56ff.pdf",
+  "source": "ceo.ca",
+  "size_kb": 17120,
+  "collected": "2026-12-17T21:13:08Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_KRY-2026-12-17-technical-report-ni-43-101-english-56ff.pdf"
  }
 ]
