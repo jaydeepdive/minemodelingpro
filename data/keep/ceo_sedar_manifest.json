@@ -1828,5 +1828,20 @@
   "size_kb": 8766,
   "collected": "2026-12-18T00:36:05Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_WBGD-2026-12-17-technical-report-ni-43-101-english-8547.pdf"
+ },
+ {
+  "file": "ceo_IAU-2026-12-18-technical-report-ni-43-101-english-3a85.pdf",
+  "filing_ref": "IAU-2026-12-18-technical-report-ni-43-101-english-3a85.pdf",
+  "company": "IAU",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-18",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/IAU-2026-12-18-technical-report-ni-43-101-english-3a85.pdf",
+  "source": "ceo.ca",
+  "size_kb": 2976,
+  "collected": "2026-12-18T06:33:58Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_IAU-2026-12-18-technical-report-ni-43-101-english-3a85.pdf"
  }
 ]
