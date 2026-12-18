@@ -1843,5 +1843,20 @@
   "size_kb": 2976,
   "collected": "2026-12-18T06:33:58Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_IAU-2026-12-18-technical-report-ni-43-101-english-3a85.pdf"
+ },
+ {
+  "file": "ceo_EAGL-2026-12-18-technical-report-ni-43-101-english-7204.pdf",
+  "filing_ref": "EAGL-2026-12-18-technical-report-ni-43-101-english-7204.pdf",
+  "company": "EAGL",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-18",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/EAGL-2026-12-18-technical-report-ni-43-101-english-7204.pdf",
+  "source": "ceo.ca",
+  "size_kb": 7932,
+  "collected": "2026-12-18T18:54:02Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_EAGL-2026-12-18-technical-report-ni-43-101-english-7204.pdf"
  }
 ]
