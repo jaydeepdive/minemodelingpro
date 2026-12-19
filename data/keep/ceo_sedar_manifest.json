@@ -1873,5 +1873,20 @@
   "size_kb": 8105,
   "collected": "2026-12-18T22:47:39Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_ABX-2026-12-18-technical-report-ni-43-101-english-af43.pdf"
+ },
+ {
+  "file": "ceo_WRLG-2026-12-18-technical-report-ni-43-101-english-ea96.pdf",
+  "filing_ref": "WRLG-2026-12-18-technical-report-ni-43-101-english-ea96.pdf",
+  "company": "WRLG",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-18",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/WRLG-2026-12-18-technical-report-ni-43-101-english-ea96.pdf",
+  "source": "ceo.ca",
+  "size_kb": 22125,
+  "collected": "2026-12-19T02:13:46Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_WRLG-2026-12-18-technical-report-ni-43-101-english-ea96.pdf"
  }
 ]
