@@ -1888,5 +1888,50 @@
   "size_kb": 22125,
   "collected": "2026-12-19T02:13:46Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_WRLG-2026-12-18-technical-report-ni-43-101-english-ea96.pdf"
+ },
+ {
+  "file": "ceo_DMET-2026-12-21-technical-report-ni-43-101-english-bcb9.pdf",
+  "filing_ref": "DMET-2026-12-21-technical-report-ni-43-101-english-bcb9.pdf",
+  "company": "DMET",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-21",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/DMET-2026-12-21-technical-report-ni-43-101-english-bcb9.pdf",
+  "source": "ceo.ca",
+  "size_kb": 14089,
+  "collected": "2026-12-21T18:56:30Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_DMET-2026-12-21-technical-report-ni-43-101-english-bcb9.pdf"
+ },
+ {
+  "file": "ceo_SGQ-2026-12-21-technical-report-ni-43-101-english-e2a9.pdf",
+  "filing_ref": "SGQ-2026-12-21-technical-report-ni-43-101-english-e2a9.pdf",
+  "company": "SGQ",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-21",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/SGQ-2026-12-21-technical-report-ni-43-101-english-e2a9.pdf",
+  "source": "ceo.ca",
+  "size_kb": 5442,
+  "collected": "2026-12-21T18:56:37Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_SGQ-2026-12-21-technical-report-ni-43-101-english-e2a9.pdf"
+ },
+ {
+  "file": "ceo_RP-2026-12-21-technical-report-ni-43-101-english-863a.pdf",
+  "filing_ref": "RP-2026-12-21-technical-report-ni-43-101-english-863a.pdf",
+  "company": "RP",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-21",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/RP-2026-12-21-technical-report-ni-43-101-english-863a.pdf",
+  "source": "ceo.ca",
+  "size_kb": 8692,
+  "collected": "2026-12-21T18:56:42Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_RP-2026-12-21-technical-report-ni-43-101-english-863a.pdf"
  }
 ]
