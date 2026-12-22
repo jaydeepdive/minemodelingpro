@@ -1933,5 +1933,35 @@
   "size_kb": 8692,
   "collected": "2026-12-21T18:56:42Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_RP-2026-12-21-technical-report-ni-43-101-english-863a.pdf"
+ },
+ {
+  "file": "ceo_GMV-2026-12-22-technical-report-ni-43-101-english-f0ab.pdf",
+  "filing_ref": "GMV-2026-12-22-technical-report-ni-43-101-english-f0ab.pdf",
+  "company": "GMV",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-22",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/GMV-2026-12-22-technical-report-ni-43-101-english-f0ab.pdf",
+  "source": "ceo.ca",
+  "size_kb": 10178,
+  "collected": "2026-12-22T16:45:05Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_GMV-2026-12-22-technical-report-ni-43-101-english-f0ab.pdf"
+ },
+ {
+  "file": "ceo_YRB-2026-12-22-technical-report-ni-43-101-english-eea0.pdf",
+  "filing_ref": "YRB-2026-12-22-technical-report-ni-43-101-english-eea0.pdf",
+  "company": "YRB",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-22",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/YRB-2026-12-22-technical-report-ni-43-101-english-eea0.pdf",
+  "source": "ceo.ca",
+  "size_kb": 8593,
+  "collected": "2026-12-22T16:45:10Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_YRB-2026-12-22-technical-report-ni-43-101-english-eea0.pdf"
  }
 ]
