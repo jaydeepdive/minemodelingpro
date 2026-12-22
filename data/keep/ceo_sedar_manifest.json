@@ -1963,5 +1963,20 @@
   "size_kb": 8593,
   "collected": "2026-12-22T16:45:10Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_YRB-2026-12-22-technical-report-ni-43-101-english-eea0.pdf"
+ },
+ {
+  "file": "ceo_AEM-2026-12-22-technical-report-ni-43-101-english-54f3.pdf",
+  "filing_ref": "AEM-2026-12-22-technical-report-ni-43-101-english-54f3.pdf",
+  "company": "AEM",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-22",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/AEM-2026-12-22-technical-report-ni-43-101-english-54f3.pdf",
+  "source": "ceo.ca",
+  "size_kb": 19508,
+  "collected": "2026-12-22T21:57:49Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_AEM-2026-12-22-technical-report-ni-43-101-english-54f3.pdf"
  }
 ]
