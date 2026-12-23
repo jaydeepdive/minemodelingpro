@@ -2008,5 +2008,35 @@
   "size_kb": 15137,
   "collected": "2026-12-23T09:56:52Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_IMG-2026-12-22-technical-report-ni-43-101-english-b7f7.pdf"
+ },
+ {
+  "file": "ceo_GRL-2026-12-23-technical-report-ni-43-101-english-25c7.pdf",
+  "filing_ref": "GRL-2026-12-23-technical-report-ni-43-101-english-25c7.pdf",
+  "company": "GRL",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-23",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/GRL-2026-12-23-technical-report-ni-43-101-english-25c7.pdf",
+  "source": "ceo.ca",
+  "size_kb": 8207,
+  "collected": "2026-12-23T17:15:40Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_GRL-2026-12-23-technical-report-ni-43-101-english-25c7.pdf"
+ },
+ {
+  "file": "ceo_GRL-2026-12-23-technical-report-ni-43-101-english-5241.pdf",
+  "filing_ref": "GRL-2026-12-23-technical-report-ni-43-101-english-5241.pdf",
+  "company": "GRL",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-23",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/GRL-2026-12-23-technical-report-ni-43-101-english-5241.pdf",
+  "source": "ceo.ca",
+  "size_kb": 9830,
+  "collected": "2026-12-23T17:15:50Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_GRL-2026-12-23-technical-report-ni-43-101-english-5241.pdf"
  }
 ]
