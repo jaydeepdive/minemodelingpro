@@ -1,5 +1,5 @@
 {
-  "generated": "2027-01-01T12:29:59Z",
+  "generated": "2027-01-01T13:59:46Z",
   "max_bytes": 94371840,
   "tables": {
     "collars": [
@@ -54,8 +54,8 @@
       {
         "file": "mmp/collars/news__accesswire.parquet",
         "source": "news:accesswire",
-        "rows": 2397,
-        "bytes": 119739
+        "rows": 2511,
+        "bytes": 124032
       },
       {
         "file": "mmp/collars/news__businesswire.parquet",
@@ -66,8 +66,8 @@
       {
         "file": "mmp/collars/news__cision.parquet",
         "source": "news:cision",
-        "rows": 1877,
-        "bytes": 95850
+        "rows": 2036,
+        "bytes": 101949
       },
       {
         "file": "mmp/collars/news__globenewswire.parquet",
@@ -248,8 +248,8 @@
       {
         "file": "mmp/assays/news__accesswire.parquet",
         "source": "news:accesswire",
-        "rows": 20754,
-        "bytes": 220959
+        "rows": 21384,
+        "bytes": 229109
       },
       {
         "file": "mmp/assays/news__businesswire.parquet",
@@ -260,8 +260,8 @@
       {
         "file": "mmp/assays/news__cision.parquet",
         "source": "news:cision",
-        "rows": 20880,
-        "bytes": 223429
+        "rows": 22290,
+        "bytes": 237064
       },
       {
         "file": "mmp/assays/news__globenewswire.parquet",
@@ -290,8 +290,8 @@
       {
         "file": "mmp/assays/news__thenewswire.parquet",
         "source": "news:thenewswire",
-        "rows": 4892,
-        "bytes": 61643
+        "rows": 4905,
+        "bytes": 61727
       },
       {
         "file": "mmp/assays/ni43101__0163af7e6ebd0418.parquet",
@@ -2802,9 +2802,9 @@
     ]
   },
   "totals": {
-    "collars": 822690,
+    "collars": 822963,
     "survey": 0,
-    "assays": 14285308,
+    "assays": 14287361,
     "lithology": 759633,
     "deposit_model": 2626,
     "model_method": 104,
