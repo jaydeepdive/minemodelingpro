@@ -2053,5 +2053,20 @@
   "size_kb": 33579,
   "collected": "2026-12-24T02:37:55Z",
   "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_BAY-2026-12-23-technical-report-ni-43-101-english-73d5.pdf"
+ },
+ {
+  "file": "ceo_CBR-2026-12-31-technical-report-ni-43-101-english-cb6f.pdf",
+  "filing_ref": "CBR-2026-12-31-technical-report-ni-43-101-english-cb6f.pdf",
+  "company": "CBR",
+  "project": null,
+  "jurisdiction": null,
+  "commodity": null,
+  "submitted": "2026-12-31",
+  "doctype": "Technical report (NI 43-101)",
+  "sedar_url": "https://ceo.ca/content/sedar/CBR-2026-12-31-technical-report-ni-43-101-english-cb6f.pdf",
+  "source": "ceo.ca",
+  "size_kb": 27975,
+  "collected": "2027-01-01T00:32:46Z",
+  "archive_url": "https://github.com/jaydeepdive/minemodelingpro/releases/download/report-archive/ceo_CBR-2026-12-31-technical-report-ni-43-101-english-cb6f.pdf"
  }
 ]
